@@ -32,7 +32,7 @@ function arranca() {
     if (!DEMO && !u.email.endsWith('@' + DOMINIO)) return login(`Entra con tu cuenta @${DOMINIO}.`);
     try {
       let yo = await B.leer('usuarios/' + u.email);
-      if (!yo && !(await B.leer('config/inicio')) && !DEMO) { await B.primerAdmin(u); yo = await B.leer('usuarios/' + u.email); }
+      if (!yo && !(await B.leer('config/inicio')) && !DEMO) { await B.primerAdmin(u); yo = await B.leer('usuarios/' + u.email); await B.guardar('cuentas/uber', { nombre: 'Uber', titulo: 'TESTIGOS DE CAMPAÑA UBER' }).catch(console.error); }
       if (!yo?.activo) return login(`${u.email} todavía no tiene acceso. Pide a un administrador que te dé de alta en Usuarios.`);
       S.yo = yo;
     } catch (e) { console.error(e); return login('No se pudo entrar: ' + (e.message || e)); }
