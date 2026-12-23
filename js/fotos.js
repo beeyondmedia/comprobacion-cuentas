@@ -27,9 +27,12 @@ export function asignar(sitios, grupos, equivalencias = {}) {
     if (eq === '-') { ignorados.push(g); continue; }
     if (eq && porK.has(eq)) { poner(eq, g); continue; }
     const mismaZona = s => !g.estado || !s.edo || zona(g.estado) === zona(s.edo);
-    const n = norm(g.nombre), exactos = ix.filter(x => mismaZona(x.s) && x.a.has(n));
+    // Si las fotos están en una subcarpeta ("Noche") también cuenta el nombre de las carpetas que la contienen, hasta el estado.
+    const nombres = [g.nombre]; if (!g.key.startsWith('r:')) for (const x of (g.ruta || []).slice(0, -1).reverse()) { if (esEstado(x)) break; nombres.push(x); }
+    const n = norm(g.nombre), exactos = nombres.map(x => ix.filter(y => mismaZona(y.s) && y.a.has(norm(x)))).find(x => x.length) || [];
     if (exactos.length === 1) { poner(exactos[0].s.k, g); continue; }
-    const sug = ix.filter(x => mismaZona(x.s)).map(({ s, a }) => ({ s, p: a.has(n) ? 1 : Math.max(parecido(g.nombre, s.nombre), parecido(g.nombre, s.ppt) * 0.98, parecido(g.nombre, s.dir) * 0.9) }))
+    const cerca = g.estado ? nombres : [g.nombre];
+    const sug = ix.filter(x => mismaZona(x.s)).map(({ s, a }) => ({ s, p: a.has(n) ? 1 : Math.max(...cerca.map(x => Math.max(parecido(x, s.nombre), parecido(x, s.ppt) * 0.98, parecido(x, s.dir) * 0.9))) }))
       .filter(x => x.p >= 0.2).sort((x, y) => y.p - x.p).slice(0, 5);
     pendientes.push({ g, sug, clara: !!sug[0] && sug[0].p >= 0.6 && sug[0].p - (sug[1]?.p || 0) >= 0.12 });
   }

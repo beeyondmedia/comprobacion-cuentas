@@ -120,3 +120,19 @@ test('index.html tiene las huellas al día (npm run huellas)', async () => {
   const { conVersion } = await import('../huellas.mjs'), fs = await import('node:fs');
   assert.equal(fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8'), conVersion());
 });
+
+test('Drive: lee todas las carpetas aunque no venga "parents", y con subcarpetas', async () => {
+  const { leerCarpeta } = await import('../js/drive.js'), { asignar } = await import('../js/fotos.js');
+  const D = 'application/vnd.google-apps.folder', A = { raiz: [] }, n = 43;
+  for (let e = 0; e < 5; e++) { A.raiz.push(['e' + e, ['CDMX', 'Jalisco', 'Puebla', 'Sonora', 'Nuevo León'][e], D]); A['e' + e] = []; }
+  for (let i = 0; i < n; i++) { A['e' + i % 5].push(['u' + i, 'SITIO UNICO ' + (100 + i), D]); if (i % 10) A['u' + i] = [['f' + i, 'a.jpg']]; else { A['u' + i] = [['s' + i, 'Noche', D]]; A['s' + i] = [['f' + i, 'a.jpg']]; } }
+  const antes = globalThis.fetch;
+  globalThis.fetch = async u => { u = new URL(u); const q = u.searchParams.get('q'); if (!q) return Response.json({ id: 'raiz', name: 'Uber', mimeType: D });
+    const L = [...q.matchAll(/'(\w+)' in/g)].flatMap(m => A[m[1]] || []), p = +(u.searchParams.get('pageToken') || 0);
+    return Response.json({ files: L.slice(p, p + 4).map(([id, name, mimeType = 'image/jpeg']) => ({ id, name, mimeType })), ...(p + 4 < L.length ? { nextPageToken: String(p + 4) } : {}) }); };
+  try {
+    const r = await leerCarpeta('raiz', 't'); assert.equal(r.grupos.length, n); assert.equal(r.fotos, n);
+    const sitios = Array.from({ length: n }, (_, i) => ({ k: 'k' + i, nombre: 'SITIO UNICO ' + (100 + i), ppt: 'SITIO UNICO ' + (100 + i), dir: '', edo: '' })), a = asignar(sitios, r.grupos);
+    assert.equal(a.pendientes.length, 0); assert.ok([...a.fotos.values()].every(f => f.length === 1));
+  } finally { globalThis.fetch = antes; }
+});

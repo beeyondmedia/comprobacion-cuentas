@@ -22,13 +22,13 @@ async function pedir(url, token, opt = {}, intento = 0) {
 const espera = n => new Promise(r => setTimeout(r, 400 * 2 ** n + Math.random() * 200));
 const TODOS = 'supportsAllDrives=true';
 
-async function hijos(ids, token) {
+async function hijos(id, token) {
   const out = [];
   let page = '';
   do {
-    const q = `(${ids.map(i => `'${i}' in parents`).join(' or ')}) and trashed = false`;
+    const q = `'${id}' in parents and trashed = false`;
     const p = new URLSearchParams({ q, pageSize: '1000', orderBy: 'name_natural', supportsAllDrives: 'true', includeItemsFromAllDrives: 'true',
-      fields: 'nextPageToken,files(id,name,mimeType,parents,thumbnailLink,createdTime,shortcutDetails)', ...(page ? { pageToken: page } : {}) });
+      fields: 'nextPageToken,files(id,name,mimeType,thumbnailLink,createdTime,shortcutDetails)', ...(page ? { pageToken: page } : {}) });
     const j = await (await pedir(API + '?' + p, token)).json();
     out.push(...(j.files || [])); page = j.nextPageToken || '';
   } while (page);
@@ -41,12 +41,10 @@ export async function leerCarpeta(id, token, onProgress) {
   const nodos = new Map([[id, { nombre: raiz.name, ruta: [] }]]), grupos = new Map();
   let nivel = [id], nFotos = 0;
   while (nivel.length) {
-    const lotes = []; for (let i = 0; i < nivel.length; i += 20) lotes.push(nivel.slice(i, i + 20));
     const sig = [];
-    for (let i = 0; i < lotes.length; i += 4) await Promise.all(lotes.slice(i, i + 4).map(async lote => {
-      // Con una sola carpeta el padre es seguro; con varias se toma de "parents".
-      for (const f of await hijos(lote, token)) {
-        const padre = lote.length === 1 ? lote[0] : (f.parents || []).find(p => lote.includes(p)); if (!padre) continue;
+    for (let i = 0; i < nivel.length; i += 8) await Promise.all(nivel.slice(i, i + 8).map(async padre => {
+      // Una consulta por carpeta: en carpetas compartidas Drive puede omitir "parents" y no se sabría de cuál es cada foto.
+      for (const f of await hijos(padre, token)) {
         const mime = f.mimeType === ATAJO ? f.shortcutDetails?.targetMimeType : f.mimeType, fid = f.mimeType === ATAJO ? f.shortcutDetails?.targetId : f.id;
         const p = nodos.get(padre);
         if (mime === DIR) { if (!nodos.has(fid)) { nodos.set(fid, { nombre: f.name, ruta: [...p.ruta, f.name] }); sig.push(fid); } continue; }
@@ -59,7 +57,7 @@ export async function leerCarpeta(id, token, onProgress) {
     }));
     nivel = sig;
   }
-  return { nombre: raiz.name, grupos: [...grupos.values()], fotos: nFotos };
+  return { nombre: raiz.name, grupos: [...grupos.values()], fotos: nFotos, carpetas: nodos.size - 1 };
 }
 export const bajar = async (fotoId, token) => (await pedir(`${API}/${fotoId.replace(/^d:/, '')}?alt=media&${TODOS}`, token)).blob();
 

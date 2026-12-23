@@ -197,9 +197,15 @@ function tFotos(c) {
     <form class="panel" id="fZip"><h3>Fotos en un ZIP</h3><p>Sirve el ZIP con carpetas por ubicación (como lo descarga Drive) o el de Media Nitro junto con su reporte.</p>
       <label class="field"><span>ZIP de fotos</span><input type="file" name="zip" accept=".zip" required></label><label class="field"><span>Reporte en Excel (solo Media Nitro)</span><input type="file" name="rep" accept=".xlsx"></label><button class="btn">Leer ZIP</button></form></div>
   <div id="prog" class="note" role="status" style="margin-top:10px"></div>
-  ${f && h`<p class="note">${plural(f.grupos.reduce((x, g) => x + g.fotos.length, 0), 'foto')} en ${plural(f.grupos.length, 'carpeta')} · ${f.nombre}${f.nota ? ' · ' + f.nota : ''}</p>`}
+  <div id="leido">${f && resumenFotos(c, f, A)}</div>
   <div id="pend">${A && pendientes(c, A)}</div>
   ${!f ? h`<div class="empty">Conecta las fotos para empezar a elegir. Avance guardado: ${a.t.Completa} de ${a.total} ubicaciones comprobadas.</div>` : h`<div id="filtros">${filtros(c, A)}</div><div id="sitios">${lista(c, A)}</div>`}`;
+}
+function resumenFotos(c, f, A) {
+  const con = f.grupos.filter(g => g.fotos.length), otros = f.grupos.reduce((x, g) => x + g.otros, 0), sitios = c.sitios.filter(s => A.fotos.get(s.k).length).length, P = A.pendientes.length;
+  return h`<div class="leido ${P ? 'falta' : ''}" role="status"><b>${plural(con.length, 'carpeta')} con fotos (${plural(con.reduce((x, g) => x + g.fotos.length, 0), 'foto')})</b> en "${f.nombre}"${f.leidas != null ? ` · ${plural(f.leidas, 'carpeta revisada', 'carpetas revisadas')} en total` : ''}
+    <div>${plural(sitios, 'ubicación del plan ya tiene', 'ubicaciones del plan ya tienen')} fotos.${P > 0 && h` <b>${plural(P, 'carpeta espera', 'carpetas esperan')} que confirmes a qué ubicación ${P === 1 ? 'pertenece' : 'pertenecen'}</b>, aquí abajo.`}${A.ignorados.length > 0 && ` ${plural(A.ignorados.length, 'marcada', 'marcadas')} como "No es de este plan".`}</div>
+    ${otros > 0 && h`<div>${plural(otros, 'archivo')} en formato que no se puede usar (HEIC, video…).</div>`}${f.nota && h`<div>${f.nota}</div>`}</div>`;
 }
 function pendientes(c, A) {
   const P = A.pendientes, claras = P.filter(p => p.clara).length, E = editor();
@@ -233,7 +239,7 @@ function tarjeta(c, A, s) {
 }
 function refrescaFotos(soloK) {
   const c = actual(), A = c && asigna(c); if (!A) return vista();
-  poner($('#pend'), pendientes(c, A)); poner($('#filtros'), filtros(c, A));
+  poner($('#leido'), resumenFotos(c, S.fuentes[c.id], A)); poner($('#pend'), pendientes(c, A)); poner($('#filtros'), filtros(c, A));
   const caja = $('#sitios'); if (!caja) return vista();
   if (soloK) { const s = c.sitios.find(x => x.k === soloK), el = caja.querySelector(`[data-k="${CSS.escape(soloK)}"]`); if (s && el) { const t = document.createElement('div'); poner(t, tarjeta(c, A, s)); cambia(el, t.firstElementChild); } }
   else {
@@ -279,7 +285,7 @@ async function leerDrive(c, link) {
     const r = await Dr.leerCarpeta(id, token, p => { if (pr) pr.textContent = `Leyendo Drive: ${plural(p.carpetas, 'carpeta')}, ${plural(p.fotos, 'foto')}…`; });
     for (const g of r.grupos) for (const f of g.fotos) f.blob = () => { const t = B.tokenDrive(); if (!t) return Promise.reject(new Error('La conexión con Drive caducó: presiona Sincronizar.')); return Dr.bajar(f.id, t); };
     if (!r.fotos) throw new Error('Esa carpeta no tiene fotos JPG, PNG o WEBP.');
-    await usarFuente(c, { tipo: 'drive', nombre: r.nombre, grupos: r.grupos, carpeta: link.trim() });
+    await usarFuente(c, { tipo: 'drive', nombre: r.nombre, grupos: r.grupos, carpeta: link.trim(), leidas: r.carpetas });
   } catch (e) { if (e.status === 401) B.olvidarDrive(); throw e; } finally { if (pr) pr.textContent = ''; }
 }
 async function leerZip(c, file, rep) {
