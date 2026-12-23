@@ -115,3 +115,8 @@ test('fechas del plan, estatus y datos que se pueden guardar en Firestore', asyn
   const v = Object.fromEntries(['id', 'nom', 'dir', 'edo', 'cd', 'prov', 'px', 'fmt', 'lat', 'lng', 'per'].map(x => [x, '']));
   for (const s of [sitio(v, null), sitio(v, { d: { id: '1', nom: 'A', px: '10x20' }, por: 'manual' })]) assert.ok(!Object.values(s).includes(undefined), JSON.stringify(s));
 });
+
+test('index.html tiene las huellas al día (npm run huellas)', async () => {
+  const { conVersion } = await import('../huellas.mjs'), fs = await import('node:fs');
+  assert.equal(fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8'), conVersion());
+});

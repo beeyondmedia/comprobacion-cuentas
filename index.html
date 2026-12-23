@@ -7,13 +7,21 @@
 <title>Comprobación fotográfica · Beeyond</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
-<link rel="stylesheet" href="css/app.css"><link rel="stylesheet" href="css/cuentas.css">
+<link rel="stylesheet" href="css/app.css?v=9c2f0d99"><link rel="stylesheet" href="css/cuentas.css?v=a6f0a18c">
 <script>try{if(localStorage.getItem("bym-tema")==="dark")document.documentElement.dataset.theme="dark"}catch(e){}</script>
+<script type="importmap">{"imports":{"./js/backend-demo.js":"./js/backend-demo.js?v=4ebc1386","./js/backend-firebase.js":"./js/backend-firebase.js?v=05fff6e6","./js/base.js":"./js/base.js?v=3191b550","./js/config.js":"./js/config.js?v=69a7f6cc","./js/control.js":"./js/control.js?v=35009740","./js/demo.js":"./js/demo.js?v=190e0519","./js/drive.js":"./js/drive.js?v=503fc46e","./js/fotos.js":"./js/fotos.js?v=923b4a3b","./js/local.js":"./js/local.js?v=fc4bebe8","./js/main.js?v=3ae80903":"./js/main.js?v=3ae80903","./js/plan.js":"./js/plan.js?v=12994a54","./js/ppt.js":"./js/ppt.js?v=1a269b63","./js/pptbase.js":"./js/pptbase.js?v=c4d8e627","./js/ui.js":"./js/ui.js?v=4c3fab64","./js/xlsx.js":"./js/xlsx.js?v=7df5c463","./js/xlsxout.js":"./js/xlsxout.js?v=a21ee460","./js/zip.js":"./js/zip.js?v=b768bae3"}}</script>
 </head>
 <body>
-<div id="app"><div class="empty">Cargando…</div></div>
+<div id="app"><div class="empty" id="inicio">Cargando…</div></div>
 <div class="visor" id="visor" hidden></div>
 <div class="toast" id="toast" role="status" hidden></div>
-<script type="module" src="js/main.js"></script>
+<script>
+// Si algo impide abrir la app, que se vea qué fue en lugar de una pantalla en blanco.
+(function(){var ya=false;function mal(m){var i=document.getElementById("inicio");if(!i||ya)return;ya=true;i.textContent="No se pudo abrir la app. Recarga con Ctrl + F5; si sigue igual, manda una captura de este mensaje: "+m}
+addEventListener("error",function(e){if(e.target&&e.target.tagName==="LINK"&&/fonts\./.test(e.target.href))return;mal(e.message||("no cargó "+((e.target&&(e.target.src||e.target.href))||"un archivo")))},true);
+addEventListener("unhandledrejection",function(e){mal((e.reason&&e.reason.message)||e.reason)});
+setTimeout(function(){mal("tardó más de 25 segundos")},25000)})()
+</script>
+<script type="module" src="js/main.js?v=3ae80903"></script>
 </body>
 </html>

@@ -1,1 +1,9 @@
-{ "name": "comprobacion-cuentas", "private": true, "type": "module", "scripts": { "test": "node --test tests/*.test.mjs" } }
+{
+  "name": "comprobacion-cuentas",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "huellas": "node huellas.mjs"
+  }
+}

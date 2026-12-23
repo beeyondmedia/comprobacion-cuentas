@@ -65,7 +65,7 @@ Permisos de Drive que pide: leer archivos (para ver las fotos) y crear archivos 
 
 ## Desarrollo
 
-Sin compilación. `npm test` corre las pruebas (Node 22). Local: `python3 -m http.server 8000`.
+Sin compilación. `npm test` corre las pruebas (Node 22). Antes de publicar un cambio, corre `npm run huellas`. Local: `python3 -m http.server 8000`.
 
 | Archivo | Qué hace |
 |---|---|
