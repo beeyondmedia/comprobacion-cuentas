@@ -1,0 +1,32 @@
+rules_version = '2';
+// consulta: ve todo · editor: + campañas, fotos y base de soportes · admin: + cuentas, usuarios y eliminar campañas.
+// Todo lo no declarado se niega.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function correo() { return request.auth.token.email.lower(); }
+    function dominio() { return request.auth != null && request.auth.token.email_verified == true && correo().matches('.*@beeyondmedia[.]com$'); }
+    function yo() { return /databases/$(database)/documents/usuarios/$(correo()); }
+    function activo() { return dominio() && exists(yo()) && get(yo()).data.activo == true; }
+    function rol(r) { return activo() && get(yo()).data.rol in r; }
+    function editor() { return rol(['editor', 'admin']); }
+    function admin() { return rol(['admin']); }
+    function inicio() { return /databases/$(database)/documents/config/inicio; }
+    function usuarioValido() { return request.resource.data.keys().hasOnly(['nombre', 'rol', 'activo']) && request.resource.data.rol in ['consulta', 'editor', 'admin'] && request.resource.data.activo is bool; }
+
+    match /config/inicio {
+      allow get: if dominio();
+      allow create: if dominio() && existsAfter(yo());
+    }
+    match /usuarios/{mail} {
+      allow get: if dominio() && (mail == correo() || activo());
+      allow list: if activo();
+      // La primera persona del dominio se da de alta como administradora, una sola vez.
+      allow create: if usuarioValido() && (admin() || (dominio() && mail == correo() && !exists(inicio()) && existsAfter(inicio())));
+      // Un admin no puede quitarse a sí mismo el rol ni desactivarse.
+      allow update: if usuarioValido() && admin() && (mail != correo() || (request.resource.data.rol == 'admin' && request.resource.data.activo));
+    }
+    match /cuentas/{id} { allow read: if activo(); allow create, update: if admin(); }
+    match /campanas/{id} { allow read: if activo(); allow create, update: if editor(); allow delete: if admin(); }
+    match /base/{parte} { allow read: if activo(); allow write: if editor(); }
+  }
+}

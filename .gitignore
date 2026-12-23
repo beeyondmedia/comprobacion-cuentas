@@ -1,0 +1,7 @@
+node_modules/
+# Nunca subir archivos de la empresa: el repositorio puede ser público
+*.xlsx
+*.xls
+*.csv
+*.pptx
+*.zip

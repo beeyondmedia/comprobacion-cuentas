@@ -1,0 +1,92 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { leerBase, indexar, esNumero, nombrePpt, medidasArte, medidasTexto, leerMedidas, comprimir, descomprimir, partir, zona } from '../js/base.js';
+import { leerPlan, armarSitios, planValidador } from '../js/plan.js';
+import { asignar, estadoSitio, gruposDeZip, gruposDeReporte, avance } from '../js/fotos.js';
+import { acomodo } from '../js/ppt.js';
+import { idCarpeta, leerCarpeta } from '../js/drive.js';
+import { readXlsx } from '../js/xlsx.js';
+import { buildZip, newEntry, openZip } from '../js/zip.js';
+
+const H = ['ID', 'Owner device', 'Code', 'Name', 'Resolution', 'Formats', 'Description Device', 'State', 'City', 'Address', 'Latitude', 'Longitude', 'Price Base Spot'];
+const filas = leerBase([[], H,
+  ['10', 'Uno Devices', 'A', 'Avenida Sol 100', '800x400', 'jpg', '', 'Jalisco', 'GDL', 'Av. Sol 100, Centro', '20.1', '-103.1', '99.5'],
+  ['11', 'Via Verde Devices', 'VV1', '867', '510x1550', 'jpg', 'Se requieren dos medidas Tipo A 510x1550 y Tipo B 510x1300 \nTamaño en metros: Tipo A 1.92 x 7.68 m', 'Mexico City', 'X', 'Blvd. Luna 57', '19.3', '-99.2', '80'],
+  ['12', 'Via Verde Devices', 'X', 'VV 656 Col Tipo B Circulando Sur-Norte', '510x1550', 'jpg', '', 'Mexico City', 'X', 'Anillo Perif. , Pinos', '19.3860659', '-99.1903135', '80'],
+  ['13', 'Otro Devices', 'Y', 'VV Col 656', '320x960', 'jpg', '', 'Mexico City', 'X', 'Blvd. s/n', '19.38618', '-99.19026', '80'],
+  ['14', 'Metro Devices', 'Z', 'L3 - ZAPATA - PANEL', '1536x576', 'jpg', '', 'Mexico City', 'X', 'Metro', '19.37', '-99.16', '80']]);
+const base = indexar(filas);
+
+test('la base no conserva precios', () => assert.ok(!JSON.stringify(filas).includes('99.5')));
+test('nombre numérico → dirección; los demás conservan su nombre', () => {
+  for (const n of ['867', 'VV 656', 'VV Col 656', 'VV 656 Col Tipo B Circulando Sur-Norte']) assert.ok(esNumero(n), n);
+  for (const n of ['Insurgentes 363', 'VV_0008_PÓRTICO SAN PEDRO', 'L3 - ZAPATA', '133B_Puente', 'CEDROS']) assert.ok(!esNumero(n), n);
+  assert.equal(nombrePpt('867', 'Blvd. Luna 57'), 'Blvd. Luna 57'); assert.equal(nombrePpt('867', ''), '867');
+});
+test('medidas según el comentario de la base', () => {
+  const t = (a, b) => medidasTexto(medidasArte(a, b));
+  assert.equal(t('510x1550', base.porId.get('11').nota), '510x1550 (Tipo A) / 510x1300 (Tipo B)');
+  assert.equal(t('3120x1248', 'Medida Total a entregar en Pixeles: 3,120 x 1,248 px'), '3120x1248');
+  assert.equal(t('2048x1792', 'Total: 2048 x 1792\nCara 1 y 3: 384x1792    Cara 2 y 4:  640x1792'), '2048x1792');
+  assert.equal(t('2560x1728', '640x1728 por cara'), '2560x1728');
+  assert.equal(t('168x424', 'LATERALES (BASE x ALTURA): 168x424 px\nCOPETE 1 (BASE x ALTURA): 256x128 px'), '168x424 (LATERALES) / 256x128 (COPETE 1)');
+  assert.equal(t('768x384', 'Especificaciones técnicas: 768 x 384 px // 4,60 x 2,30 mts'), '768x384');
+  assert.deepEqual(leerMedidas('510x1550 (Tipo A) / 510 x 1300'), [{ w: 510, h: 1550, et: 'Tipo A' }, { w: 510, h: 1300, et: '' }]);
+});
+const plan = leerPlan([[, 'No.', 'ESTADO', 'CIUDAD', 'MO', 'id', 'DIRECCIÓN', , 'SPECS PX', 'LATITUDE', 'LONGITUDE'], [, 'UBER EATS'],
+  [, '1', 'Jalisco', 'GDL', 'Uno', '10', 'Avenida Sol 100', 'Calle…', '800 x 400'], [, '2', 'Mexico City', '', 'VV', '11', '867', '', '510x1550'], [],
+  [, 'No', 'ESTADO', 'CIUDAD', 'MO', 'id', 'Name', , 'SPECS PX'], [, '1', 'Mexico City', '', 'Metro', , 'L3 - Zapata - Panel', '', '1536 x 576'], [, , , , , , , , , '352']]);
+const sitios = armarSitios(plan, base);
+test('plan con dos tablas, por ID y por nombre', () => {
+  assert.deepEqual(sitios.map(s => [s.id, s.por, s.ppt]), [['10', 'id', 'Avenida Sol 100'], ['11', 'id', 'Blvd. Luna 57'], ['14', 'nombre', 'L3 - ZAPATA - PANEL']]);
+});
+test('dos soportes en el mismo punto: decide la medida', () => {
+  const f = px => armarSitios(leerPlan([['ESTADO', 'UBICACIÓN', 'DIRECCIÓN', 'LATITUD', 'LONGITUD', 'SPECS PX'], ['VECI'], ['Mexico City', 'VV 656', 'Anillo', '19.3860659', '-99.1903135', px]]), base)[0];
+  assert.equal(f('510 x 1550 / 510 x 1300').id, '12'); assert.equal(f('510x1550').ppt, 'Anillo Perif., Pinos'); assert.equal(f('320x960').id, '13'); assert.equal(f('999x999').id, '');
+});
+test('soporte repetido en el plan tiene su propia clave', () => assert.deepEqual(armarSitios([plan[0], plan[0]], base).map(s => s.k), ['b10', 'b10~2']));
+const g = (key, nombre, estado, n = 1) => ({ key, nombre, estado, ruta: [], otros: 0, fotos: Array.from({ length: n }, (_, i) => ({ id: key + i, nombre: i + '.jpg' })) });
+test('carpetas: exactas solas, parecidas por confirmar, varias al mismo sitio', () => {
+  const G = [g('a', 'AVENIDA SOL 100', 'Jalisco', 2), g('b', 'Sol 100', 'Jalisco'), g('c', 'VV 867', 'CDMX'), g('d', 'Avenida Sol 100', 'Nuevo León')];
+  const r = asignar(sitios, G, {});
+  assert.equal(r.fotos.get('b10').length, 2); assert.equal(r.fotos.get('b11').length, 1);
+  assert.deepEqual(r.pendientes.map(p => [p.g.key, p.clara]), [['b', true], ['d', false]]);
+  const r2 = asignar(sitios, G, { b: 'b10', d: '-' });
+  assert.equal(r2.fotos.get('b10').length, 3); assert.equal(r2.pendientes.length, 0); assert.equal(r2.ignorados.length, 1);
+  assert.equal(zona('México'), zona('CDMX'));
+});
+test('estados', () => {
+  assert.equal(estadoSitio(null, 0, 2), 'Sin foto'); assert.equal(estadoSitio(null, 4, 2), 'Por revisar');
+  assert.equal(estadoSitio({ fotos: [1] }, 4, 2), 'Incompleta'); assert.equal(estadoSitio({ fotos: [1], marca: 'completa' }, 4, 2), 'Completa');
+  assert.equal(estadoSitio({ fotos: [1, 2] }, 4, 2), 'Completa'); assert.equal(estadoSitio({ fotos: [1, 2], marca: 'regresar' }, 4, 2), 'Regresar');
+  assert.equal(avance({ sitios: Array.from({ length: 200 }, (_, i) => ({ k: 'k' + i })), seleccion: Object.fromEntries(Array.from({ length: 199 }, (_, i) => ['k' + i, { fotos: [1, 2] }])) }).pct, 99);
+});
+test('acomodo 4:3, dentro del área y sin encimarse', () => {
+  for (let n = 1; n <= 6; n++) { const b = acomodo(n); assert.equal(b.length, n);
+    for (const [i, x] of b.entries()) { assert.ok(Math.abs(x.w / x.h - 4 / 3) < 1e-6 && x.x >= 3.7 && x.x + x.w <= 9.6 && x.y >= 0.1 && x.y + x.h <= 5.53, `n=${n}`);
+      for (const y of b.slice(i + 1)) assert.ok(x.x + x.w <= y.x + 1e-6 || y.x + y.w <= x.x + 1e-6 || x.y + x.h <= y.y + 1e-6 || y.y + y.h <= x.y + 1e-6, `n=${n}`); } }
+});
+test('ZIP por carpetas y ZIP con reporte', async () => {
+  const z = await openZip(await buildZip(['Uber/Jalisco/Avenida Sol 100/A1.jpg', 'Uber/Jalisco/Avenida Sol 100/A2.JPG', 'Uber/Jalisco/Avenida Sol 100/v.mp4', '__MACOSX/Uber/._A1.jpg'].map(n => newEntry(n, 'x'))));
+  const c = gruposDeZip(z); assert.equal(c.length, 1); assert.deepEqual([c[0].nombre, c[0].estado, c[0].fotos.length, c[0].otros], ['Avenida Sol 100', 'Jalisco', 2, 1]);
+  const r = gruposDeReporte(z, [['Proveedor', 'Dirección', 'FotoCódigos', 'Estatus'], ['Uno', 'Avenida Sol 100', 'A1, A9', 'leds dañados']]);
+  assert.deepEqual([r.grupos[0].fotos.length, r.faltan, r.sinReferencia, r.grupos[0].comentarios], [1, ['A9'], 1, ['leds dañados']]);
+});
+test('Drive: recorre niveles, pagina y agrupa por carpeta', async () => {
+  const D = 'application/vnd.google-apps.folder', arbol = { raizraizraiz: [['e1', 'CDMX', D], ['e2', 'Jalisco', D]], e1: [['u1', 'Palmas 1', D]], e2: [['u2', 'Sol 100', D]], u1: [['f1', '1.jpg', 'image/jpeg'], ['f2', '2.heic', 'image/heic']], u2: [['f3', '3.png', 'image/png'], ['t', 'nota', 'text/plain']] };
+  const real = globalThis.fetch; let n = 0;
+  globalThis.fetch = async u => { const url = new URL(u); if (!url.searchParams.get('q')) return Response.json({ id: 'raizraizraiz', name: 'Uber', mimeType: D });
+    if (++n === 1) return new Response('{}', { status: 503 });
+    const ids = [...url.searchParams.get('q').matchAll(/'(\w+)' in/g)].map(m => m[1]), all = ids.flatMap(p => (arbol[p] || []).map(([id, name, mimeType]) => ({ id, name, mimeType, parents: [p] }))), k = +url.searchParams.get('pageToken') || 0;
+    return Response.json({ files: all.slice(k, k + 1), nextPageToken: k + 1 < all.length ? String(k + 1) : undefined }); };
+  try { const r = await leerCarpeta('raizraizraiz', 't'); assert.deepEqual(r.grupos.map(g => [g.nombre, g.estado, g.fotos.length, g.otros]).sort(), [['Palmas 1', 'CDMX', 1, 1], ['Sol 100', 'Jalisco', 1, 0]]); }
+  finally { globalThis.fetch = real; }
+  assert.equal(idCarpeta('https://drive.google.com/drive/u/0/folders/1AbC-def_GHIjkl?usp=sharing'), '1AbC-def_GHIjkl'); assert.equal(idCarpeta('hola'), '');
+});
+test('Excel: textos compartidos, en línea, entidades y celdas salteadas', async () => {
+  const f = await buildZip([newEntry('xl/workbook.xml', '<workbook><sheets><sheet name="A &amp; B" sheetId="1" r:id="r1"/></sheets></workbook>'), newEntry('xl/_rels/workbook.xml.rels', '<Relationships><Relationship Id="r1" Target="worksheets/s.xml"/></Relationships>'),
+    newEntry('xl/sharedStrings.xml', '<sst><si><t>uno</t></si><si><r><t>d</t></r><r><t xml:space="preserve">os &lt;</t></r></si></sst>'), newEntry('xl/worksheets/s.xml', '<worksheet><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" s="2"/><c r="AA1" t="s"><v>1</v></c></row><row r="2"/><row r="3"><c r="B3" t="inlineStr"><is><t>x</t></is></c><c r="C3"><v>5</v></c></row></sheetData></worksheet>')]);
+  const h = await readXlsx(f), r = await h[0].rows(); assert.equal(h[0].name, 'A & B'); assert.equal(r[0][0], 'uno'); assert.equal(r[0][26], 'dos <'); assert.equal(r[1].length, 0); assert.deepEqual([r[2][1], r[2][2]], ['x', '5']);
+});
+test('base comprimida en partes', async () => { const p = partir(await comprimir(filas), 50); assert.ok(p.length > 1); assert.deepEqual(await descomprimir(p), JSON.parse(JSON.stringify(filas))); });
+test('plan para el validador', () => { const v = planValidador('X', sitios); assert.deepEqual(v.reqs.map(q => q.nombre).sort(), ['1536×576 px', '510×1300 px', '510×1550 px', '800×400 px']); });
