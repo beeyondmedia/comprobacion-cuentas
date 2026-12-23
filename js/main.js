@@ -103,9 +103,9 @@ const barra = a => h`<div class="bar" title="${a.pct}% completas"><span class="s
 function vCampanas() {
   const cu = S.cuentas.find(c => c.id === S.cuenta), L = S.camps.filter(c => c.cuenta === S.cuenta);
   return h`<div class="pagehead"><h1>Campañas${cu && ` de ${cu.nombre}`}</h1></div>
-  ${editor() && !S.cuentas.length ? h`<div class="panel"><p>Primero da de alta una cuenta (por ejemplo, Uber Eats).</p>${admin() && h`<a class="btn primary" href="#/cuentas" style="text-decoration:none">Ir a Cuentas</a>`}</div>` : ''}
+  ${editor() && !S.cuentas.length ? h`<div class="panel"><p>Primero da de alta una cuenta (por ejemplo, Uber).</p>${admin() && h`<a class="btn primary" href="#/cuentas" style="text-decoration:none">Ir a Cuentas</a>`}</div>` : ''}
   ${editor() && cu && h`<form class="panel" id="fNueva"><h3>Nueva campaña</h3>
-    <div class="row"><label class="field" style="flex:1 1 220px"><span>Nombre</span><input type="text" name="nombre" required placeholder="Uber Eats diciembre"></label>
+    <div class="row"><label class="field" style="flex:1 1 220px"><span>Nombre</span><input type="text" name="nombre" required placeholder="Uber diciembre"></label>
     <label class="field" style="flex:2 1 260px"><span>Plan de la campaña (Excel)</span><input type="file" name="plan" accept=".xlsx" required></label>
     <button class="btn primary" ${!S.base ? 'disabled' : ''}>Crear campaña</button></div>
     ${S.cargandoBase ? h`<p class="note">Cargando la base de soportes…</p>` : !S.meta && S.meta !== undefined ? h`<div class="msg warn">Primero sube la base de soportes en <a href="#/base">Base de soportes</a>: de ahí salen nombres, direcciones y medidas.</div>` : ''}</form>`}
@@ -387,7 +387,7 @@ async function subirBase(file) {
 // ---------------------------------------------------------------- administración
 function vCuentas() {
   if (!admin()) return h`<div class="empty">Solo administradores.</div>`;
-  return h`<div class="pagehead"><h1>Cuentas</h1></div><form class="panel" id="fCuenta"><h3>Agregar cuenta</h3><p>Cada cuenta tiene sus campañas; todas usan la misma base de soportes.</p><div class="row"><label class="field" style="flex:1 1 200px"><span>Nombre</span><input type="text" name="nombre" required placeholder="Uber Eats"></label><label class="field" style="flex:2 1 280px"><span>Título de sus PPT</span><input type="text" name="titulo" placeholder="TESTIGOS DE CAMPAÑA UBER EATS"></label><button class="btn primary">Agregar</button></div></form>
+  return h`<div class="pagehead"><h1>Cuentas</h1></div><form class="panel" id="fCuenta"><h3>Agregar cuenta</h3><p>Cada cuenta tiene sus campañas; todas usan la misma base de soportes.</p><div class="row"><label class="field" style="flex:1 1 200px"><span>Nombre</span><input type="text" name="nombre" required placeholder="Uber"></label><label class="field" style="flex:2 1 280px"><span>Título de sus PPT</span><input type="text" name="titulo" placeholder="TESTIGOS DE CAMPAÑA UBER"></label><button class="btn primary">Agregar</button></div></form>
   <div class="tablebox" style="margin-top:14px"><table><thead><tr><th>Cuenta</th><th>Título de sus PPT</th><th>Campañas</th></tr></thead><tbody>${S.cuentas.map(c => h`<tr data-cta="${c.id}"><td><input type="text" data-c="nombre" value="${c.nombre}" aria-label="Nombre"></td><td><input type="text" data-c="titulo" value="${c.titulo}" aria-label="Título"></td><td class="num">${S.camps.filter(x => x.cuenta === c.id).length}</td></tr>`)}</tbody></table></div>`;
 }
 const ROLES = { consulta: 'Consulta', editor: 'Editor', admin: 'Administrador' };

@@ -13,7 +13,7 @@ const R = [
 export const baseDemo = () => leerBase([H, ...R]);
 export function campanaDemo(filas) {
   const plan = R.map((r, i) => ({ no: String(i + 1), id: r[0], nom: r[3], dir: r[10], edo: r[8], cd: r[9], prov: r[1], px: r[4], fmt: r[5], lat: r[11], lng: r[12], per: '', seccion: '' }));
-  return { cuenta: 'uber', nombre: 'Uber Eats · Ejemplo', titulo: 'TESTIGOS DE CAMPAÑA UBER EATS', periodo: 'Diciembre', porSitio: 2, porDiap: 2, carpeta: '', carpetaNombre: 'Fotos de ejemplo', sitios: armarSitios(plan, indexar(filas)), equivalencias: {}, seleccion: {}, conteo: {}, creado: new Date().toISOString() };
+  return { cuenta: 'uber', nombre: 'Uber · Ejemplo', titulo: 'TESTIGOS DE CAMPAÑA UBER', periodo: 'Diciembre', porSitio: 2, porDiap: 2, carpeta: '', carpetaNombre: 'Fotos de ejemplo', sitios: armarSitios(plan, indexar(filas)), equivalencias: {}, seleccion: {}, conteo: {}, creado: new Date().toISOString() };
 }
 const ESC = [['CDMX', 'AVENIDA EJEMPLO 32', 6], ['CDMX', 'VV 867', 3], ['CDMX', 'L0 - Estacion Prueba - Videowall', 4], ['Baja California', 'Blvd. Frontera 2430 (R)', 5], ['Jalisco', 'Plaza Muestra', 2], ['CDMX', 'Glorieta sin plan 12', 1]];
 function dibujar(titulo, i) {

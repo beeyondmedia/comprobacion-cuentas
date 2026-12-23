@@ -1,6 +1,6 @@
 # Comprobación por cuenta · Beeyond
 
-App web para los testigos fotográficos de cada cuenta (empieza con Uber Eats): cruza el plan con la base de soportes, toma las fotos de Google Drive o de un ZIP, permite elegirlas y genera la presentación. Incluye el validador de artes con las medidas de la base.
+App web para los testigos fotográficos de cada cuenta (empieza con Uber): cruza el plan con la base de soportes, toma las fotos de Google Drive o de un ZIP, permite elegirlas y genera la presentación. Incluye el validador de artes con las medidas de la base.
 
 - **Página:** GitHub Pages. **Datos y acceso:** Firebase, plan gratuito (Spark). No hay servidor propio.
 - **Demostración:** agrega `?demo` al final del link. Usa datos inventados y todo se queda en tu navegador. Mientras `js/config.js` esté vacío, la app siempre abre así.
@@ -45,7 +45,7 @@ Hazla con una cuenta **@beeyondmedia.com**.
 3. **API de Drive:** en <https://console.cloud.google.com> elige el mismo proyecto › *APIs y servicios › Biblioteca* › **Google Drive API** › Habilitar. En *Google Auth Platform › Público* elige **Interno** si aparece (solo cuentas de la empresa, sin revisión de Google). Si solo permite *Externo*, déjalo en **Prueba** y agrega los correos del equipo como usuarios de prueba; Google mostrará un aviso de "app no verificada".
 4. **Firestore Database › Crear** (modo producción). En **Reglas**, pega `firestore.rules` y publica.
 5. **GitHub › Settings › Pages:** *Deploy from a branch*, `main`, `/ (root)`.
-6. Entra a la página **antes que nadie**: la primera persona del dominio queda como administradora. Crea la cuenta Uber Eats, da de alta al equipo y sube la base.
+6. Entra a la página **antes que nadie**: la primera persona del dominio queda como administradora. Crea la cuenta Uber, da de alta al equipo y sube la base.
 
 Permisos de Drive que pide: leer archivos (para ver las fotos) y crear archivos propios (para *Crear en Google Slides*). La app nunca modifica ni borra las fotos.
 

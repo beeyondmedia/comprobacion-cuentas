@@ -9,7 +9,7 @@ const avisar = () => { cola = cola.then(() => L.pon('demo', D)).catch(() => {});
 export async function init(cb) {
   D = await L.lee('demo').catch(() => null);
   if (!D) {
-    D = { 'usuarios/demo@beeyondmedia.com': { nombre: 'Demostración', rol: 'admin', activo: true }, 'cuentas/uber': { nombre: 'Uber Eats', titulo: 'TESTIGOS DE CAMPAÑA UBER EATS' } };
+    D = { 'usuarios/demo@beeyondmedia.com': { nombre: 'Demostración', rol: 'admin', activo: true }, 'cuentas/uber': { nombre: 'Uber', titulo: 'TESTIGOS DE CAMPAÑA UBER' } };
     const filas = baseDemo(); D['campanas/demo'] = campanaDemo(filas);
     await guardarBase({ version: 'demo', total: filas.length, archivo: 'Base de ejemplo', en: new Date().toISOString(), por: 'demo', partes: 1 }, partir(await comprimir(filas)));
   }
