@@ -1,5 +1,5 @@
 // Genera la PPT de testigos con el diseño de Beeyond (PptxGenJS, copia local en js/vendor).
-// Panel coral: título, nombre de la ubicación y estado. A la derecha, 1 a 6 fotos por diapositiva;
+// Panel coral: título, nombre de la ubicación y estado. A la derecha, 1 a 15 fotos por diapositiva;
 // si hay más, la ubicación sigue en las diapositivas que hagan falta.
 import { readEntry, openZip, buildZip, newEntry } from './zip.js';
 import { estadoTexto } from './base.js';
@@ -7,7 +7,7 @@ import { mapa } from './plan.js';
 
 const E = v => v / 914400;          // EMU -> pulgadas (medidas de la plantilla)
 const FONT = 'Rubik';
-export const MAX_POR_DIAP = 6;
+export const MAX_POR_DIAP = 15;
 export const safeName = v => String(v).replace(/[<>:"/\\|?*\x00-\x1f]/g, '-').replace(/\s+/g, ' ').replace(/[ .]+$/, '').trim().slice(0, 150);
 
 // Acomodo de las fotos (pulgadas, 4:3). 2 = escalonadas, como la entrega de Uber.
@@ -17,6 +17,13 @@ export function acomodo(n) {
   if (n <= 0) return [];
   if (n === 1) { const h = W * 3 / 4; return [{ x: AREA.x, y: AREA.y + (H - h) / 2, w: W, h }]; }
   if (n === 2) { const h = 2.565, w = h * 4 / 3; return [{ x: AREA.x, y: AREA.y, w, h }, { x: AREA.r - w, y: AREA.b - h, w, h }]; }
+  if (n > 6) {
+    // Las columnas que dejen las fotos más grandes; la última fila va centrada.
+    const s = 0.1; let m = { w: 0 };
+    for (let c = 2; c <= n; c++) { const f = Math.ceil(n / c), w = Math.min((W - s * (c - 1)) / c, (H - s * (f - 1)) / f * 4 / 3); if (w > m.w + 1e-6) m = { w, c, f }; }
+    const { w, c, f } = m, h = w * 3 / 4, y0 = AREA.y + (H - f * h - (f - 1) * s) / 2;
+    return Array.from({ length: n }, (_, i) => { const r = Math.floor(i / c), k = Math.min(c, n - r * c); return { x: cx - (k * w + (k - 1) * s) / 2 + (i % c) * (w + s), y: y0 + r * (h + s), w, h }; });
+  }
   const filas = n <= 4 ? 2 : 3, w = Math.min((W - g) / 2, (H - g * (filas - 1)) / filas * 4 / 3), h = w * 3 / 4, y0 = AREA.y + (H - filas * h - (filas - 1) * g) / 2;
   return Array.from({ length: n }, (_, i) => ({ x: n % 2 && i === n - 1 ? cx - w / 2 : cx - w - g / 2 + (i % 2) * (w + g), y: y0 + Math.floor(i / 2) * (h + g), w, h }));
 }
@@ -40,7 +47,7 @@ async function asset(name) {
 // ---------------------------------------------------------------- fotos
 // "normal": la foto va tal cual (mismos bytes, sin reducir ni recomprimir) si ya es 4:3 y no viene girada;
 // si no, se recorta al centro a 4:3 conservando su resolución (JPEG calidad 92).
-// "ligera": se recorta a 4:3 y se reduce a 1600 px de ancho (archivo mucho más pequeño).
+// "ligera": se recorta a 4:3 y se reduce a 1600 px de ancho (1000 px si van más de 6 por diapositiva).
 const MIME_EXT = { 'image/jpeg': 'jpeg', 'image/png': 'png' };
 function sniff(h) {
   if (h[0] === 0xff && h[1] === 0xd8) return 'image/jpeg';
@@ -67,7 +74,7 @@ function jpegOrientation(b) {
 }
 
 // src: foto con blob() y, si viene de un ZIP, src: { zip, entry }. Devuelve { mime, raw: {zip, entry} } o { mime, blob }.
-async function preparePhoto(src, quality = 'normal') {
+async function preparePhoto(src, quality = 'normal', maximo = 1600) {
   const blob = await src.blob();
   const head = new Uint8Array(await blob.slice(0, 131072).arrayBuffer());
   const mime = sniff(head);
@@ -81,7 +88,7 @@ async function preparePhoto(src, quality = 'normal') {
     let sw = Math.round(bmp.width * (1 - rc.l - rc.r)), sh = Math.round(bmp.height * (1 - rc.t - rc.b)); const aw = sw, ah = sh;
     if (sw / sh > target) sw = Math.round(sh * target); else sh = Math.round(sw / target);
     const sx = Math.round(bmp.width * rc.l + (aw - sw) / 2), sy = Math.round(bmp.height * rc.t + (ah - sh) / 2);
-    const w = quality === 'normal' ? sw : Math.min(1600, sw), h = Math.round(w * 3 / 4);
+    const w = quality === 'normal' ? sw : Math.min(maximo, sw), h = Math.round(w * 3 / 4);
     const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h;
     canvas.getContext('2d').drawImage(bmp, sx, sy, sw, sh, 0, 0, w, h);
     const out = await new Promise(res => canvas.toBlob(res, 'image/jpeg', quality === 'normal' ? 0.92 : 0.82));
@@ -132,22 +139,22 @@ export async function crearPpt(opts) {
   await loadLib();
   const A = Object.fromEntries((await Promise.all(ASSETS.map(asset))).map((d, i) => [ASSETS[i], d]));
   const pptx = new window.PptxGenJS(); pptx.layout = 'LAYOUT_16x9'; pptx.title = opts.titulo; pptx.company = 'Beeyond Media';
-  for (let n = 1; n <= MAX_POR_DIAP; n++) pptx.defineSlideMaster({ title: 'BT_FOTOS_' + n, background: { color: 'F6F6F6' },
-    objects: acomodo(n).map((b, i) => ({ placeholder: { options: { name: `foto${n}_${i + 1}`, type: 'body', ...b }, text: 'Foto ' + (i + 1) } })) });
   const n = Math.min(MAX_POR_DIAP, Math.max(1, opts.porDiap || 2)), slots = new Map(), photos = new Map();
-  const cola = opts.items.flatMap(it => it.fotos.map(f => ({ f, s: it.s }))), listas = new Map(); let sig = 0, hechas = 0;
+  for (let n1 = 1; n1 <= Math.max(6, n); n1++) pptx.defineSlideMaster({ title: 'BT_FOTOS_' + n1, background: { color: 'F6F6F6' },
+    objects: acomodo(n1).map((b, i) => ({ placeholder: { options: { name: `foto${n1}_${i + 1}`, type: 'body', ...b }, text: 'Foto ' + (i + 1) } })) });
+  const cola = opts.items.flatMap(it => it.fotos.map((f, i) => ({ f, s: it.s, max: Math.min(n, it.fotos.length - Math.floor(i / n) * n) > 6 ? 1000 : 1600 }))), listas = new Map(); let sig = 0, hechas = 0;
   // Prepara hasta 4 fotos por adelantado (con Drive, la descarga es lo que más tarda).
-  const preparar = i => { if (i < cola.length && !listas.has(i)) { const p = preparePhoto(cola[i].f, cola[i].f.tal ? 'normal' : opts.calidad); p.catch(() => {}); listas.set(i, p); } return listas.get(i); };
+  const preparar = i => { if (i < cola.length && !listas.has(i)) { const p = preparePhoto(cola[i].f, cola[i].f.tal ? 'normal' : opts.calidad, cola[i].max); p.catch(() => {}); listas.set(i, p); } return listas.get(i); };
   let num = 0; const porItem = [];   // diapositivas de cada ubicación
   for (const { s, fotos, offset = 0 } of opts.items) {
     const mias = []; porItem.push(mias);
     for (let a = 0; a < Math.max(1, fotos.length); a += n) {
-      const parte = fotos.slice(a, a + n), hueco = opts.vacios && parte.length < n;
-      const slide = hueco ? pptx.addSlide({ masterName: 'BT_FOTOS_' + n }) : pptx.addSlide(); mias.push(++num);
+      const parte = fotos.slice(a, a + n), piden = Math.min(n, Math.max(parte.length, (opts.porSitio || n) - offset - a, fotos.length ? 0 : 1)), hueco = opts.vacios && parte.length < piden;   // espacios vacíos: solo hasta las fotos que se piden
+      const slide = hueco ? pptx.addSlide({ masterName: 'BT_FOTOS_' + piden }) : pptx.addSlide(); mias.push(++num);
       marco(slide, s, opts.titulo, A, opts.verMapa);
-      if (hueco) slots.set(num, { n, from: parte.length, base: safeName(`${s.n}. ${s.ppt}`), offset: offset + a });
+      if (hueco) slots.set(num, { n: piden, from: parte.length, base: safeName(`${s.n}. ${s.ppt}`), offset: offset + a });
       if (!fotos.length) pendiente(slide);
-      const cajas = acomodo(hueco ? n : parte.length);
+      const cajas = acomodo(hueco ? piden : parte.length);
       for (const [i, f] of parte.entries()) {
         const j = sig++; for (let q = j; q < j + 4; q++) preparar(q);
         let prep; try { prep = await preparar(j); } catch (e) { throw new Error(`No pude leer la foto ${f.nombre} de ${s.ppt}: ${e.message}`); }
@@ -192,7 +199,7 @@ async function finishDeck(buffer, slots, photos = new Map()) {
   const layouts = new Map();   // archivo del diseño -> { n, idxs }
   for (const e of g.entries) {
     if (!/^ppt\/slideLayouts\/slideLayout\d+\.xml$/.test(e.name)) continue;
-    const xml = await text(e), m = xml.match(/<p:cSld name="BT_FOTOS_(\d)">/);
+    const xml = await text(e), m = xml.match(/<p:cSld name="BT_FOTOS_(\d+)">/);
     if (m) layouts.set(e.name, { n: +m[1], xml, idxs: [...xml.matchAll(/<p:ph\s+idx="(\d+)"/g)].map(x => x[1]) });
   }
   const byN = new Map([...layouts.entries()].map(([path, l]) => [l.n, { ...l, file: path.split('/').pop() }]));

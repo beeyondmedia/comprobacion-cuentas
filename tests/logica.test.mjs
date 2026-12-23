@@ -136,3 +136,10 @@ test('Drive: lee todas las carpetas aunque no venga "parents", y con subcarpetas
     assert.equal(a.pendientes.length, 0); assert.ok([...a.fotos.values()].every(f => f.length === 1));
   } finally { globalThis.fetch = antes; }
 });
+
+test('acomodo de 1 a 15 fotos: dentro del área, 4:3 y sin encimarse', async () => {
+  const { acomodo, MAX_POR_DIAP } = await import('../js/ppt.js'); assert.equal(MAX_POR_DIAP, 15);
+  for (let n = 1; n <= 15; n++) { const L = acomodo(n); assert.equal(L.length, n);
+    L.forEach((a, i) => { assert.ok(a.x >= 3.779 && a.x + a.w <= 9.541 && a.y >= 0.129 && a.y + a.h <= 5.496, `${n}/${i}`); assert.ok(Math.abs(a.w / a.h - 4 / 3) < 1e-6);
+      L.slice(i + 1).forEach(b => assert.ok(a.x + a.w <= b.x + 1e-6 || b.x + b.w <= a.x + 1e-6 || a.y + a.h <= b.y + 1e-6 || b.y + b.h <= a.y + 1e-6, `encima ${n}`)); }); }
+});

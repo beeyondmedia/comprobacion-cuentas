@@ -328,7 +328,7 @@ function tEntrega(c) {
   return h`${!f && n > 0 && h`<div class="msg warn" style="margin-bottom:12px">Las fotos elegidas están guardadas, pero para armar la entrega hay que volver a cargarlas en <a href="#/c/${c.id}/fotos">Fotos</a>.</div>`}
   <div class="pasos"><form class="panel" id="fEntrega"><h3>Presentación</h3><p>${plural(n, 'foto elegida', 'fotos elegidas')} en ${con} de ${plural(c.sitios.length, 'ubicación', 'ubicaciones')}.</p>
     <label class="field"><span>Título</span><input type="text" name="titulo" value="${c.titulo}" required></label>
-    <div class="grid2f"><label class="field"><span>Fotos por diapositiva</span><select name="porDiap">${[1, 2, 3, 4, 5, 6].map(x => h`<option ${x === d ? 'selected' : ''}>${x}</option>`)}</select></label>
+    <div class="grid2f"><label class="field"><span>Máximo de fotos por diapositiva</span><select name="porDiap">${Array.from({ length: Pp.MAX_POR_DIAP }, (_, i) => i + 1).map(x => h`<option ${x === d ? 'selected' : ''}>${x}</option>`)}</select></label>
     <label class="field"><span>Estado</span><select name="edo"><option value="">Todos</option>${edos.map(e => h`<option ${e === o.edo ? 'selected' : ''}>${e}</option>`)}</select></label></div>
     <fieldset class="calidad"><legend>Calidad de las fotos</legend>
       <label><input type="radio" name="calidad" value="ligera" ${cal === 'ligera' ? 'checked' : ''}> <b>Ligera</b><span>Fotos reducidas. Recomendada para Google Slides y para enviar por correo.</span></label>
@@ -337,7 +337,7 @@ function tEntrega(c) {
     <label style="display:block;margin-bottom:12px"><input type="checkbox" name="verMapa" ${o.verMapa ? 'checked' : ''}> Mostrar el link "Ver en Google Maps"</label>
     <div class="row"><button class="btn primary" name="acc" value="ppt" id="bPpt">${S.ppts[c.id] ? 'Descargar PPT actualizada' : 'Descargar PPT'}</button>${!DEMO && h`<button class="btn" name="acc" value="slides">Crear en Google Slides</button>`}<button class="btn" name="acc" value="zip">Descargar fotos renombradas</button></div>
     <div id="prog" class="note" role="status" style="margin-top:10px"></div><div class="prog" id="bar" hidden><i></i></div></form>
-  <div class="panel"><h3>Así queda cada ubicación</h3><div id="dia">${diapositiva(c, d)}</div><p class="note" style="margin-top:10px">Si una ubicación tiene más fotos, continúa en la diapositiva siguiente.</p></div></div>
+  <div class="panel"><h3>Así queda cada ubicación</h3><div id="dia">${diapositiva(c, d)}</div><p class="note" style="margin-top:10px">Las fotos se acomodan según las que tenga cada ubicación. Si son más que el máximo, continúa en la diapositiva siguiente.</p></div></div>
   <div class="panel" id="pptBase" style="margin-top:14px">${panelPpt(c)}</div>`;
 }
 // PPT ya hecha: qué cambiará, qué hay que decidir y qué diapositivas no se reconocieron.
@@ -357,8 +357,8 @@ function panelPpt(c) {
 }
 const pintaPpt = c => { poner($('#pptBase'), panelPpt(c)); const b = $('#bPpt'); if (b) b.textContent = S.ppts[c.id] ? 'Descargar PPT actualizada' : 'Descargar PPT'; };
 function diapositiva(c, d) {
-  const { items } = itemsDe(c, true), it = items.find(x => x.fotos.length) || items[0]; if (!it) return '';
-  const L = Pp.acomodo(it.fotos.length ? Math.min(d, d) : d);
+  const { items } = itemsDe(c, true), it = items.reduce((a, x) => x.fotos.length > (a?.fotos.length || 0) ? x : a, null) || items[0]; if (!it) return '';
+  const L = Pp.acomodo(Math.min(d, it.fotos.length || c.porSitio || 2));
   return h`<div class="dia"><div class="cor"></div><div class="cab">${c.titulo}</div><div class="ubi">${it.s.ppt}</div><div class="edo">${Bs.estadoTexto(it.s.edo).toUpperCase()}</div>${L.map((b, i) => h`<div class="hue" style="left:${b.x * 10}%;top:${b.y / 5.625 * 100}%;width:${b.w * 10}%;height:${b.h / 5.625 * 100}%">${it.fotos[i] && h`<img data-min="${it.fotos[i].id}" alt="">`}</div>`)}</div>`;
 }
 async function entrega(c, fd, acc) {
@@ -372,7 +372,7 @@ async function entrega(c, fd, acc) {
   pr.textContent = 'Preparando…';
   try {
     if (acc === 'zip') { const z = await Pp.zipRenombrado(items, av); Pp.descargar(z, `Fotos ${nombre}.zip`); pr.textContent = `Listo: ZIP de ${Math.max(1, Math.round(z.size / 1048576))} MB.`; return; }
-    const comun = { titulo, porDiap, calidad: o.calidad, vacios: !!o.sinFoto, verMapa: !!o.verMapa, onProgress: av }, A = asigna(c);
+    const comun = { titulo, porDiap, porSitio: c.porSitio || 2, calidad: o.calidad, vacios: !!o.sinFoto, verMapa: !!o.verMapa, onProgress: av }, A = asigna(c);
     // Con una PPT ya hecha solo hacen falta las fotos que se van a poner, no todas las elegidas.
     const foto = (s, e) => { const f = (A?.fotos.get(s.k) || []).find(y => y.id === e.id); if (!f) throw new Error(`Falta cargar la foto ${e.n} de ${s.ppt}. Vuelve a cargar las fotos en la pestaña Fotos.`); return f; };
     const r = P ? await Pb.actualizarPpt({ ...comun, base: P.base, manual: P.manual, modos: P.modos, sitios: c.sitios, items: itemsPpt(c), foto }) : await Pp.crearPpt({ ...comun, items }), mb = Math.max(1, Math.round(r.blob.size / 1048576));
