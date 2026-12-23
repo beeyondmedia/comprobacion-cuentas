@@ -358,9 +358,15 @@ function panelPpt(c) {
 const pintaPpt = c => { poner($('#pptBase'), panelPpt(c)); const b = $('#bPpt'); if (b) b.textContent = S.ppts[c.id] ? 'Descargar PPT actualizada' : 'Descargar PPT'; };
 function diapositiva(c, d) {
   const { items } = itemsDe(c, true), it = items.reduce((a, x) => x.fotos.length > (a?.fotos.length || 0) ? x : a, null) || items[0]; if (!it) return '';
-  const L = Pp.acomodo(Math.min(d, it.fotos.length || c.porSitio || 2));
+  const L = Pp.acomodo(Math.min(d, it.fotos.length || c.porSitio || 2), it.fotos.length ? 3 / 4 : 4 / 3);
   return h`<div class="dia"><div class="cor"></div><div class="cab">${c.titulo}</div><div class="ubi">${it.s.ppt}</div><div class="edo">${Bs.estadoTexto(it.s.edo).toUpperCase()}</div>${L.map((b, i) => h`<div class="hue" style="left:${b.x * 10}%;top:${b.y / 5.625 * 100}%;width:${b.w * 10}%;height:${b.h / 5.625 * 100}%">${it.fotos[i] && h`<img data-min="${it.fotos[i].id}" alt="">`}</div>`)}</div>`;
 }
+// Con las miniaturas ya cargadas, la vista previa toma la forma real de las fotos (igual que la PPT).
+document.addEventListener('load', e => {
+  const dia = e.target.closest?.('.dia'); if (!dia) return;
+  const im = [...dia.querySelectorAll('.hue img')]; if (!im.length || im.some(x => !x.naturalWidth)) return;
+  Pp.acomodoFotos(im.map(x => x.naturalWidth / x.naturalHeight)).cajas.forEach((b, i) => Object.assign(im[i].parentElement.style, { left: b.x * 10 + '%', top: b.y / 5.625 * 100 + '%', width: b.w * 10 + '%', height: b.h / 5.625 * 100 + '%' }));
+}, true);
 async function entrega(c, fd, acc) {
   const o = Object.fromEntries(fd), titulo = Bs.limpio(o.titulo), porDiap = +o.porDiap; ls.set('calidad', o.calidad);
   const token = acc === 'slides' ? B.tokenDrive() || await B.conectarDrive() : null;   // antes que nada: la ventana de Google exige el clic

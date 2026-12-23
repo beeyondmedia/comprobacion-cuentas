@@ -10,22 +10,33 @@ const FONT = 'Rubik';
 export const MAX_POR_DIAP = 15;
 export const safeName = v => String(v).replace(/[<>:"/\\|?*\x00-\x1f]/g, '-').replace(/\s+/g, ' ').replace(/[ .]+$/, '').trim().slice(0, 150);
 
-// Acomodo de las fotos (pulgadas, 4:3). 2 = escalonadas, como la entrega de Uber.
+// Acomodo de las fotos (pulgadas). prop = ancho / alto de los espacios. 2 = escalonadas, como la entrega de Uber.
 const AREA = { x: 3.78, y: 0.13, r: 9.54, b: 5.495 };
-export function acomodo(n) {
-  const W = AREA.r - AREA.x, H = AREA.b - AREA.y, cx = (AREA.x + AREA.r) / 2, g = 0.14;
+export function acomodo(n, prop = 4 / 3) {
+  const W = AREA.r - AREA.x, H = AREA.b - AREA.y, cx = (AREA.x + AREA.r) / 2;
   if (n <= 0) return [];
-  if (n === 1) { const h = W * 3 / 4; return [{ x: AREA.x, y: AREA.y + (H - h) / 2, w: W, h }]; }
-  if (n === 2) { const h = 2.565, w = h * 4 / 3; return [{ x: AREA.x, y: AREA.y, w, h }, { x: AREA.r - w, y: AREA.b - h, w, h }]; }
-  if (n > 6) {
-    // Las columnas que dejen las fotos más grandes; la última fila va centrada.
-    const s = 0.1; let m = { w: 0 };
-    for (let c = 2; c <= n; c++) { const f = Math.ceil(n / c), w = Math.min((W - s * (c - 1)) / c, (H - s * (f - 1)) / f * 4 / 3); if (w > m.w + 1e-6) m = { w, c, f }; }
-    const { w, c, f } = m, h = w * 3 / 4, y0 = AREA.y + (H - f * h - (f - 1) * s) / 2;
-    return Array.from({ length: n }, (_, i) => { const r = Math.floor(i / c), k = Math.min(c, n - r * c); return { x: cx - (k * w + (k - 1) * s) / 2 + (i % c) * (w + s), y: y0 + r * (h + s), w, h }; });
+  if (n === 1) { const w = Math.min(W, H * prop), h = w / prop; return [{ x: cx - w / 2, y: AREA.y + (H - h) / 2, w, h }]; }
+  if (n === 2) {
+    // Una arriba a la izquierda y otra abajo a la derecha, en lo que salgan más grandes: encimadas en altura o lado a lado.
+    const h = Math.max(Math.min(2.565, W / prop), Math.min(H, (W - 0.14) / 2 / prop)), w = h * prop;
+    return [{ x: AREA.x, y: AREA.y, w, h }, { x: AREA.r - w, y: AREA.b - h, w, h }];
   }
-  const filas = n <= 4 ? 2 : 3, w = Math.min((W - g) / 2, (H - g * (filas - 1)) / filas * 4 / 3), h = w * 3 / 4, y0 = AREA.y + (H - filas * h - (filas - 1) * g) / 2;
-  return Array.from({ length: n }, (_, i) => ({ x: n % 2 && i === n - 1 ? cx - w / 2 : cx - w - g / 2 + (i % 2) * (w + g), y: y0 + Math.floor(i / 2) * (h + g), w, h }));
+  // Las columnas que dejen las fotos más grandes; la última fila va centrada.
+  const s = n > 6 ? 0.1 : 0.14; let m = { w: 0 };
+  for (let c = 1; c <= n; c++) { const f = Math.ceil(n / c), w = Math.min((W - s * (c - 1)) / c, (H - s * (f - 1)) / f * prop); if (w > m.w + 1e-6) m = { w, c, f }; }
+  const { w, c, f } = m, h = w / prop, y0 = AREA.y + (H - f * h - (f - 1) * s) / 2;
+  return Array.from({ length: n }, (_, i) => { const r = Math.floor(i / c), k = Math.min(c, n - r * c); return { x: cx - (k * w + (k - 1) * s) / 2 + (i % c) * (w + s), y: y0 + r * (h + s), w, h }; });
+}
+const cabe = (b, p) => { const w = Math.min(b.w, b.h * p), h = w / p; return { x: b.x + (b.w - w) / 2, y: b.y + (b.h - h) / 2, w, h }; };
+/** Fotos completas, sin recortar: props = ancho / alto de cada foto; n = espacios (si faltan fotos, sobran al final).
+ *  Elige la forma de los espacios con la que las fotos salen más grandes. → { prop, cajas, espacios } */
+export function acomodoFotos(props, n = props.length) {
+  let m;
+  for (const prop of new Set([...props, ...(props.length ? [] : [4 / 3]), ...(new Set(props).size > 1 ? [1] : [])])) {
+    const espacios = acomodo(n, prop), cajas = props.map((p, i) => cabe(espacios[i], p)), a = cajas.reduce((t, b) => t + b.w * b.h, 0);
+    if (!m || a > m.a * 1.001) m = { prop, cajas, espacios, a };
+  }
+  return m;
 }
 let loading;
 function loadLib() {
@@ -45,9 +56,9 @@ async function asset(name) {
 }
 
 // ---------------------------------------------------------------- fotos
-// "normal": la foto va tal cual (mismos bytes, sin reducir ni recomprimir) si ya es 4:3 y no viene girada;
-// si no, se recorta al centro a 4:3 conservando su resolución (JPEG calidad 92).
-// "ligera": se recorta a 4:3 y se reduce a 1600 px de ancho (1000 px si van más de 6 por diapositiva).
+// Nunca se recortan: cada foto sale completa, con su propia forma.
+// "normal": va tal cual (mismos bytes) si no viene girada; si no, se endereza conservando su resolución (JPEG calidad 92).
+// "ligera": se reduce a 1600 px en su lado mayor (1000 px si van más de 6 por diapositiva).
 const MIME_EXT = { 'image/jpeg': 'jpeg', 'image/png': 'png' };
 function sniff(h) {
   if (h[0] === 0xff && h[1] === 0xd8) return 'image/jpeg';
@@ -73,7 +84,7 @@ function jpegOrientation(b) {
   return 1;
 }
 
-// src: foto con blob() y, si viene de un ZIP, src: { zip, entry }. Devuelve { mime, raw: {zip, entry} } o { mime, blob }.
+// src: foto con blob() y, si viene de un ZIP, src: { zip, entry }. Devuelve { mime, prop, raw: {zip, entry} } o { mime, prop, blob }.
 async function preparePhoto(src, quality = 'normal', maximo = 1600) {
   const blob = await src.blob();
   const head = new Uint8Array(await blob.slice(0, 131072).arrayBuffer());
@@ -81,18 +92,15 @@ async function preparePhoto(src, quality = 'normal', maximo = 1600) {
   const bmp = await createImageBitmap(blob, { imageOrientation: 'from-image' });
   try {
     const orient = mime === 'image/jpeg' ? jpegOrientation(head) : 1;
-    const is43 = Math.abs(bmp.width / bmp.height - 4 / 3) < 0.01;
-    const rc = src.recorte || { l: 0, t: 0, r: 0, b: 0 };
-    if (quality === 'normal' && !src.recorte && mime && orient === 1 && is43) return src.src ? { mime, raw: src.src } : { mime, blob };
-    const target = 4 / 3;
-    let sw = Math.round(bmp.width * (1 - rc.l - rc.r)), sh = Math.round(bmp.height * (1 - rc.t - rc.b)); const aw = sw, ah = sh;
-    if (sw / sh > target) sw = Math.round(sh * target); else sh = Math.round(sw / target);
-    const sx = Math.round(bmp.width * rc.l + (aw - sw) / 2), sy = Math.round(bmp.height * rc.t + (ah - sh) / 2);
-    const w = quality === 'normal' ? sw : Math.min(maximo, sw), h = Math.round(w * 3 / 4);
+    const rc = src.recorte || { l: 0, t: 0, r: 0, b: 0 };   // solo el que ya traía una foto de la PPT cargada
+    const sw = Math.max(1, Math.round(bmp.width * (1 - rc.l - rc.r))), sh = Math.max(1, Math.round(bmp.height * (1 - rc.t - rc.b))), prop = sw / sh;
+    if (quality === 'normal' && !src.recorte && mime && orient === 1) return src.src ? { mime, prop, raw: src.src } : { mime, prop, blob };
+    const sx = Math.round(bmp.width * rc.l), sy = Math.round(bmp.height * rc.t);
+    const k = quality === 'normal' ? 1 : Math.min(1, maximo / Math.max(sw, sh)), w = Math.max(1, Math.round(sw * k)), h = Math.max(1, Math.round(sh * k));
     const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h;
     canvas.getContext('2d').drawImage(bmp, sx, sy, sw, sh, 0, 0, w, h);
     const out = await new Promise(res => canvas.toBlob(res, 'image/jpeg', quality === 'normal' ? 0.92 : 0.82));
-    return { mime: 'image/jpeg', blob: out };
+    return { mime: 'image/jpeg', prop, blob: out };
   } finally { bmp.close?.(); }
 }
 
@@ -152,15 +160,18 @@ export async function crearPpt(opts) {
       const parte = fotos.slice(a, a + n), piden = Math.min(n, Math.max(parte.length, (opts.porSitio || n) - offset - a, fotos.length ? 0 : 1)), hueco = opts.vacios && parte.length < piden;   // espacios vacíos: solo hasta las fotos que se piden
       const slide = hueco ? pptx.addSlide({ masterName: 'BT_FOTOS_' + piden }) : pptx.addSlide(); mias.push(++num);
       marco(slide, s, opts.titulo, A, opts.verMapa);
-      if (hueco) slots.set(num, { n: piden, from: parte.length, base: safeName(`${s.n}. ${s.ppt}`), offset: offset + a });
-      if (!fotos.length) pendiente(slide);
-      const cajas = acomodo(hueco ? piden : parte.length);
-      for (const [i, f] of parte.entries()) {
+      const listo = [];
+      for (const f of parte) {
         const j = sig++; for (let q = j; q < j + 4; q++) preparar(q);
-        let prep; try { prep = await preparar(j); } catch (e) { throw new Error(`No pude leer la foto ${f.nombre} de ${s.ppt}: ${e.message}`); }
-        listas.delete(j); const k = 'BT' + (j + 1); photos.set(k, { ...prep, code: f.previa ? '' : f.nombre });
+        try { listo.push(await preparar(j)); } catch (e) { throw new Error(`No pude leer la foto ${f.nombre} de ${s.ppt}: ${e.message}`); }
+        listas.delete(j); opts.onProgress?.(++hechas, cola.length);
+      }
+      const { cajas, espacios } = acomodoFotos(listo.map(p => p.prop), hueco ? piden : parte.length || 1);
+      if (hueco) slots.set(num, { n: piden, espacios, from: parte.length, base: safeName(`${s.n}. ${s.ppt}`), offset: offset + a });
+      if (!fotos.length) pendiente(slide);
+      for (const [i, prep] of listo.entries()) {
+        const k = 'BT' + (photos.size + 1); photos.set(k, { ...prep, code: parte[i].previa ? '' : parte[i].nombre });
         slide.addImage({ data: tiny(prep.mime), ...cajas[i], altText: k });
-        opts.onProgress?.(++hechas, cola.length);
       }
     }
   }
@@ -250,7 +261,7 @@ async function finishDeck(buffer, slots, photos = new Map()) {
         const l = byN.get(slot.n);
         // Cada marcador lleva su posición (así sirve aunque la diapositiva pase a otra presentación)
         // y se llama como el archivo esperado: Nombre Crudos_01, _02… (continúa en la siguiente diapositiva).
-        const ph = acomodo(slot.n).map((b, k) => k < slot.from ? '' : `<p:sp><p:nvSpPr><p:cNvPr id="${900 + k}" name="${xmlEsc(slot.base + '_' + String(slot.offset + k + 1).padStart(2, '0'))}"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph type="pic" idx="${l.idxs[k]}"/></p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x="${Math.round(b.x * 914400)}" y="${Math.round(b.y * 914400)}"/><a:ext cx="${Math.round(b.w * 914400)}" cy="${Math.round(b.h * 914400)}"/></a:xfrm></p:spPr></p:sp>`).join('');
+        const ph = slot.espacios.map((b, k) => k < slot.from ? '' : `<p:sp><p:nvSpPr><p:cNvPr id="${900 + k}" name="${xmlEsc(slot.base + '_' + String(slot.offset + k + 1).padStart(2, '0'))}"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph type="pic" idx="${l.idxs[k]}"/></p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x="${Math.round(b.x * 914400)}" y="${Math.round(b.y * 914400)}"/><a:ext cx="${Math.round(b.w * 914400)}" cy="${Math.round(b.h * 914400)}"/></a:xfrm></p:spPr></p:sp>`).join('');
         // Quita los cuadros de texto que PptxGenJS copia del diseño y pone los marcadores de imagen.
         xml = xml.replace(/<p:sp>(?:(?!<\/p:sp>)[\s\S])*?<p:ph\b[\s\S]*?<\/p:sp>/g, '').replace('</p:spTree>', ph + '</p:spTree>');
       }

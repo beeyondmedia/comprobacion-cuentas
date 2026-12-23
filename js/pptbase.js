@@ -39,7 +39,7 @@ export async function leerPpt(file) {
       const rel = rs.find(x => x.id === attr(blip[0], 'r:embed')), g = caja(b), ph = /<p:ph\b/.test(b);
       if (!rel || rel.ext) { otras++; continue; }
       // Foto = imagen mediana o grande del lado derecho; panel, íconos y logotipo no cuentan.
-      if (g ? !(g.w * g.h >= W * H * 0.018 && g.w * g.h <= W * H * 0.65 && g.x + g.w / 2 >= W * 0.38) : !ph) continue;
+      if (g ? !(g.w * g.h >= W * H * 0.01 && g.w * g.h <= W * H * 0.65 && g.x + g.w / 2 >= W * 0.38) : !ph) continue;
       const c = (b.match(/<a:srcRect\b[^>]*>/) || [''])[0], q = n => Math.max(0, (+attr(c, n) || 0) / 100000), recorte = { l: q('l'), t: q('t'), r: q('r'), b: q('b') };
       fotos.push({ media: ruta(path, rel.target), nombre: (unxml(attr(b, 'descr') || '').match(/^Foto (.+)$/) || [])[1] || '', recorte: Object.values(recorte).some(Boolean) ? recorte : null, x: g?.x ?? 0, y: g?.y ?? 1e12 });
     }

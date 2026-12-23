@@ -137,9 +137,11 @@ test('Drive: lee todas las carpetas aunque no venga "parents", y con subcarpetas
   } finally { globalThis.fetch = antes; }
 });
 
-test('acomodo de 1 a 15 fotos: dentro del área, 4:3 y sin encimarse', async () => {
-  const { acomodo, MAX_POR_DIAP } = await import('../js/ppt.js'); assert.equal(MAX_POR_DIAP, 15);
-  for (let n = 1; n <= 15; n++) { const L = acomodo(n); assert.equal(L.length, n);
-    L.forEach((a, i) => { assert.ok(a.x >= 3.779 && a.x + a.w <= 9.541 && a.y >= 0.129 && a.y + a.h <= 5.496, `${n}/${i}`); assert.ok(Math.abs(a.w / a.h - 4 / 3) < 1e-6);
-      L.slice(i + 1).forEach(b => assert.ok(a.x + a.w <= b.x + 1e-6 || b.x + b.w <= a.x + 1e-6 || a.y + a.h <= b.y + 1e-6 || b.y + b.h <= a.y + 1e-6, `encima ${n}`)); }); }
+test('acomodo de 1 a 15 fotos: completas, dentro del área y sin encimarse', async () => {
+  const { acomodoFotos, MAX_POR_DIAP } = await import('../js/ppt.js'); assert.equal(MAX_POR_DIAP, 15);
+  const mezclas = [[4 / 3], [3 / 4], [9 / 16], [16 / 9], [1], [3 / 4, 4 / 3], [9 / 16, 3, 1]];
+  for (const mz of mezclas) for (let n = 1; n <= 15; n++) { const P = Array.from({ length: n }, (_, i) => mz[i % mz.length]), L = acomodoFotos(P).cajas; assert.equal(L.length, n);
+    L.forEach((a, i) => { assert.ok(a.x >= 3.779 && a.x + a.w <= 9.541 && a.y >= 0.129 && a.y + a.h <= 5.496, `${mz} ${n}/${i}`); assert.ok(Math.abs(a.w / a.h - P[i]) < 1e-6);
+      L.slice(i + 1).forEach(b => assert.ok(a.x + a.w <= b.x + 1e-6 || b.x + b.w <= a.x + 1e-6 || a.y + a.h <= b.y + 1e-6 || b.y + b.h <= a.y + 1e-6, `encima ${mz} ${n}`)); }); }
+  assert.equal(acomodoFotos([3 / 4, 3 / 4], 4).espacios.length, 4); assert.equal(acomodoFotos([], 2).espacios.length, 2);
 });
