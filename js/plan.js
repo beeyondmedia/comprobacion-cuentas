@@ -63,7 +63,7 @@ export function sitio(f, enlace) {
   if (distinta) avisos.push(`El plan pide ${medidasTexto(planM)} y la base dice ${medidasTexto(medidas) || 'sin medida'}. Se usa la de la base.`);
   if (esNumero(nombre) && !dir) avisos.push('El nombre es solo un número y no hay dirección: escribe el nombre para la PPT.');
   if (!medidas.length) avisos.push('Sin medida de arte.');
-  return { id: d?.id || '', por: enlace?.por || '', nombre, ppt: nombrePpt(nombre, dir), dir, edo: limpio(d?.edo || f.edo), cd: limpio(d?.cd || f.cd), prov: corto(d?.prov || f.prov || f.seccion), cod: d?.cod || '',
+  return { id: d?.id || '', por: enlace?.por || '', nombre, ppt: nombrePpt(nombre, dir), dir, edo: limpio(d?.edo || f.edo), cd: limpio(d?.cd || f.cd), prov: corto(d?.prov || f.prov || f.seccion), cod: d?.cod || '', esp: limpio(d?.venue),
     px: d?.px || f.px, medidas, fmt: limpio(d?.fmt || f.fmt), seg: +d?.seg || 0, nota: String(d?.nota || '').trim(), lat: d?.lat || f.lat, lng: d?.lng || f.lng, per: f.per, planNom: f.nom, avisos };
 }
 export function armarSitios(filas, base) {

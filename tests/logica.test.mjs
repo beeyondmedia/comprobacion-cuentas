@@ -105,3 +105,13 @@ test('PPT ya hecha: reconoce ubicaciones y decide sin repetir fotos', async () =
   assert.equal(decidir(D, e('1.jpg')).tipo, 'igual'); assert.deepEqual(decidir(D, e('1.jpg', '2.jpg')).nuevas, e('2.jpg')); assert.equal(decidir(D, e('2.jpg')).modo, 'reemplazar');
   assert.equal(decidir([d('z', [], [''])], e('2.jpg')).modo, 'nada'); assert.equal(decidir([d('z', [], [''])], e('2.jpg'), 'agregar').modo, 'agregar');
 });
+
+test('fechas del plan, estatus y datos que se pueden guardar en Firestore', async () => {
+  const { fechasDe, fechasTxt } = await import('../js/ui.js'), { estadoSitio, ESTATUS } = await import('../js/fotos.js'), { sitio } = await import('../js/plan.js');
+  assert.deepEqual(fechasDe('14/12/26 - 28/02/27'), { ini: '2026-12-14', fin: '2027-02-28' }); assert.deepEqual(fechasDe('diciembre'), { ini: '', fin: '' });
+  assert.equal(fechasTxt({ ini: '2026-12-14', fin: '2026-12-31' }), '14 al 31 de diciembre'); assert.equal(fechasTxt({}), '');
+  const e = (sel, n) => ESTATUS[estadoSitio(sel, n, 2)], f = [{ id: 1 }, { id: 2 }];
+  assert.deepEqual([e(null, 0), e(null, 3), e({ fotos: f }, 3), e({ fotos: f, marca: 'revision' }, 3), e({ marca: 'completa' }, 0), e({ fotos: f, marca: 'regresar' }, 3), e({ marca: 'nohay' }, 0)], ['Pendiente', 'En revisión', 'Comprobado', 'En revisión', 'Comprobado', 'Con observaciones', 'Con observaciones']);
+  const v = Object.fromEntries(['id', 'nom', 'dir', 'edo', 'cd', 'prov', 'px', 'fmt', 'lat', 'lng', 'per'].map(x => [x, '']));
+  for (const s of [sitio(v, null), sitio(v, { d: { id: '1', nom: 'A', px: '10x20' }, por: 'manual' })]) assert.ok(!Object.values(s).includes(undefined), JSON.stringify(s));
+});

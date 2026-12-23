@@ -38,11 +38,14 @@ export function asignar(sitios, grupos, equivalencias = {}) {
 
 // ---------------------------------------------------------------- estado de cada sitio
 export const ESTADOS = ['Sin foto', 'Por revisar', 'Incompleta', 'Completa', 'Regresar', 'No hay'];
+// Los cuatro estatus que se muestran en Avance, Control y Fotos.
+export const ESTATUS = { Completa: 'Comprobado', 'Por revisar': 'En revisión', Incompleta: 'En revisión', Regresar: 'Con observaciones', 'No hay': 'Con observaciones', 'Sin foto': 'Pendiente' };
 export function estadoSitio(sel, nFotos, meta) {
   if (sel?.marca === 'nohay') return 'No hay';
   if (sel?.marca === 'regresar') return 'Regresar';
   const n = sel?.fotos?.length || 0;
-  if (n && (n >= meta || sel.marca === 'completa')) return 'Completa';
+  if (sel?.marca === 'revision') return n ? 'Incompleta' : 'Por revisar';
+  if (sel?.marca === 'completa' || (n && n >= meta)) return 'Completa';
   return n ? 'Incompleta' : nFotos ? 'Por revisar' : 'Sin foto';
 }
 export function avance(c) {

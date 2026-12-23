@@ -9,26 +9,18 @@ import * as Pb from './pptbase.js';
 import * as Lo from './local.js';
 import { readXlsx } from './xlsx.js';
 import { openZip } from './zip.js';
+import { hacerXlsx } from './xlsxout.js';
+import * as Co from './control.js';
+import { $, Raw, pinta, h, poner, nf, plural, ubis, fecha, S, F0, editor, admin, camp, deCuenta, fechasTxt, fechasDe } from './ui.js';
 
 const B = await import(DEMO ? './backend-demo.js' : './backend-firebase.js');
-const $ = (s, r = document) => r.querySelector(s);
-// Plantilla segura: todo valor se escapa salvo lo que ya salió de otra plantilla.
-class Raw { constructor(s) { this.s = s; } }
-const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const pinta = v => v instanceof Raw ? v.s : Array.isArray(v) ? v.map(pinta).join('') : v === false || v == null ? '' : esc(v);
-const h = (t, ...v) => new Raw(t.reduce((a, s, i) => a + s + (i < v.length ? pinta(v[i]) : ''), ''));
-const poner = (el, x) => { if (el) el.innerHTML = pinta(x); };
-const nf = n => Number(n || 0).toLocaleString('es-MX'), plural = (n, a, b = a + 's') => `${nf(n)} ${n === 1 ? a : b}`;
-const fecha = iso => iso ? new Date(iso).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
 const ls = { get: k => { try { return localStorage.getItem('bc.' + k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem('bc.' + k, v); } catch { /* sin almacenamiento */ } } };
 let tT; function toast(m, mal) { const t = $('#toast'); t.textContent = m; t.hidden = false; t.classList.toggle('err', !!mal); clearTimeout(tT); tT = setTimeout(() => t.hidden = true, mal ? 9000 : 3500); }
 const falla = e => { if (/popup-closed|cancelled-popup/.test(e?.code || '')) return; console.error(e); toast(e?.code === 'permission-denied' ? 'Tu rol no permite hacer este cambio.' : e?.code === 'auth/popup-blocked' ? 'El navegador bloqueó la ventana de Google. Permite ventanas emergentes para esta página.' : e?.code === 'auth/user-mismatch' ? 'Elige la misma cuenta con la que entraste.' : e?.message || String(e), true); };
 
-const S = { user: null, yo: null, cuentas: [], camps: [], usuarios: [], cuenta: ls.get('cuenta') || '', base: null, meta: undefined, fuentes: {}, ppts: {}, ent: { edo: '', sinFoto: true, verMapa: false }, filtro: { edo: '', est: '', q: '' }, ocupado: '' };
+S.cuenta = ls.get('cuenta') || '';
 const LOGO = h`<svg class="logo" viewBox="0 0 210 58" role="img" aria-label="Beeyond"><path d="M3 38v15h14" fill="none" stroke="currentColor" stroke-width="5"/><text x="20" y="44" font-family="Rubik,Arial,sans-serif" font-weight="600" font-size="44" textLength="166" lengthAdjust="spacingAndGlyphs" fill="currentColor">Beeyond</text><path d="M193 5h14v15" fill="none" stroke="currentColor" stroke-width="5"/></svg>`;
-const editor = () => ['editor', 'admin'].includes(S.yo?.rol), admin = () => S.yo?.rol === 'admin';
-const camp = id => S.camps.find(c => c.id === id);
-const ruta = () => { const p = location.hash.replace(/^#\/?/, '').split('/'); return { v: p[0] || 'campanas', id: p[1] || '', t: p[2] || 'plan' }; };
+const ruta = () => { const p = location.hash.replace(/^#\/?/, '').split('/'); return { v: p[0] || 'avance', id: p[1] || '', t: p[2] || 'plan' }; };
 const actual = () => ruta().v === 'c' ? camp(ruta().id) : null;
 
 // ---------------------------------------------------------------- sesión
@@ -55,7 +47,7 @@ function arranca() {
   });
 }
 function login(msg) {
-  poner($('#app'), h`<div class="login">${LOGO}<form id="fLogin"><h1>Comprobación por cuenta</h1><p>Testigos fotográficos y validador de artes.</p>${msg && h`<div class="msg err">${msg}</div>`}<button class="btn primary">Entrar con Google</button>${S.user && h`<button type="button" class="btn" data-a="salir">Usar otra cuenta</button>`}</form></div>`);
+  poner($('#app'), h`<div class="login">${LOGO}<form id="fLogin"><h1>Comprobación fotográfica</h1><p>Testigos fotográficos y validador de artes.</p>${msg && h`<div class="msg err">${msg}</div>`}<button class="btn primary">Entrar con Google</button>${S.user && h`<button type="button" class="btn" data-a="salir">Usar otra cuenta</button>`}</form></div>`);
 }
 async function cargarBase(meta) {
   S.base = null; S.cargandoBase = true; vistaSiCambia();
@@ -70,16 +62,24 @@ async function cargarBase(meta) {
 
 // ---------------------------------------------------------------- marco
 function marco() {
-  poner($('#app'), h`<div class="shell"><aside class="side" id="side"></aside><div class="main">${DEMO && h`<div class="demo" style="margin:12px 0 0;border-radius:8px"><b>Modo demostración.</b> Todo se guarda solo en este navegador. <button class="btn small" data-a="salir">Reiniciar demostración</button></div>`}<div id="vista"></div><div id="val" hidden></div></div></div>`);
-  lateral(); vista();
+  poner($('#app'), h`<div class="shell"><aside class="side" id="side"></aside><div class="main">${DEMO && h`<div class="demo" style="margin:12px 0 0;border-radius:8px"><b>Modo demostración.</b> Todo se guarda solo en este navegador. <button class="btn small" data-a="salir">Reiniciar demostración</button></div>`}<div id="vista"></div><div id="val" hidden></div></div></div><div class="scrim" id="velo" data-a="cierra" hidden></div><aside class="drawer" id="cajon" role="dialog" aria-label="Detalle" hidden></aside>`);
+  S.modulo = ''; lateral(); vista();
 }
+// Menú de tres botones; cada uno despliega su submenú (igual que la app de comprobación).
+const MODULOS = [
+  { id: 'control', t: 'Control', ini: 'avance', g: [['Operación', [['avance', 'Avance'], ['control', 'Control'], ['campanas', 'Campañas']]], ['Cargas', [['nueva', 'Nueva campaña', editor], ['base', 'Base de soportes']]], ['Catálogo', [['cuentas', 'Cuentas', admin], ['usuarios', 'Usuarios', admin]]]] },
+  { id: 'comprobacion', t: 'Comprobación', ini: 'fotos', g: [['Testigos', [['fotos', 'Elegir fotos'], ['entrega', 'PPT y entrega']]]] },
+  { id: 'validador', t: 'Validador de artes', ini: 'validador', g: [['Operación', [['validador', 'Revisar artes']]]] },
+];
+const seccion = () => { const r = ruta(); return r.v === 'c' ? (r.t === 'plan' ? 'campanas' : r.t) : r.v; };
+const moduloDe = s => MODULOS.find(m => m.g.some(g => g[1].some(x => x[0] === s))) || MODULOS[0];
 function lateral() {
-  const v = ruta().v, item = (r, t, ok = true) => ok && h`<a href="#/${r}" ${(v === (r || 'campanas') || (v === 'c' && !r)) ? new Raw('aria-current="page"') : ''}>${t}</a>`;
-  poner($('#side'), h`<div class="brand">${LOGO}<b>Comprobación por cuenta</b></div>
-    <label class="cuenta"><span>Cuenta</span><select id="selCuenta">${S.cuentas.map(c => h`<option value="${c.id}" ${c.id === S.cuenta ? 'selected' : ''}>${c.nombre}</option>`)}</select></label>
-    <nav class="navgroup" aria-label="Secciones">${item('', 'Campañas')}${item('validador', 'Validador de artes')}${item('base', 'Base de soportes')}</nav>
-    ${admin() && h`<nav class="navgroup" aria-label="Administración"><span>Administración</span>${item('cuentas', 'Cuentas')}${item('usuarios', 'Usuarios')}</nav>`}
-    <div class="me"><b>${S.user.nombre}</b><span class="note">${{ admin: 'Administrador', editor: 'Editor', consulta: 'Consulta' }[S.yo.rol]}</span><div class="row2"><button class="btn small" data-a="tema">Claro / oscuro</button>${!DEMO && h`<button class="btn small" data-a="salir">Salir</button>`}</div></div>`);
+  const s = seccion(), act = moduloDe(s).id; if (S.modulo !== act) { S.modulo = act; S.abierto = act; }
+  const oscuro = document.documentElement.dataset.theme === 'dark';
+  poner($('#side'), h`<div class="brand">${LOGO}<b>Comprobación fotográfica</b>${S.cuentas.length > 1 ? h`<label class="cuenta"><span>Cuenta</span><select id="selCuenta">${S.cuentas.map(c => h`<option value="${c.id}" ${c.id === S.cuenta ? 'selected' : ''}>${c.nombre}</option>`)}</select></label>` : S.cuentas[0] && h`<small>Cuenta: ${S.cuentas[0].nombre}</small>`}</div>
+    <div class="modulos">${MODULOS.map(m => { const on = S.abierto === m.id; return h`<div class="modulo ${on ? 'on' : ''} ${m.id === act ? 'actual' : ''}"><button class="modbtn" type="button" data-mod="${m.id}" aria-expanded="${on}"><span>${m.t}</span><span class="chev" aria-hidden="true"></span></button>
+      <div class="sub" ${on ? '' : 'hidden'}>${m.g.map(([t, l]) => { const v = l.filter(x => !x[2] || x[2]()); return v.length > 0 && h`<nav class="navgroup" aria-label="${t}"><span>${t}</span>${v.map(([k, n]) => h`<a href="#/${k}" ${k === s ? new Raw('aria-current="page"') : ''}>${n}</a>`)}</nav>`; })}</div></div>`; })}</div>
+    <div class="me"><div><b>${S.user.nombre}</b><div class="note">${{ admin: 'Administrador', editor: 'Editor', consulta: 'Consulta' }[S.yo.rol]}${!DEMO && ' · ' + S.user.email}</div></div><div class="row2"><button class="btn small" data-a="tema">${oscuro ? 'Modo claro' : 'Modo oscuro'}</button>${!DEMO && h`<button class="btn small" data-a="salir">Salir</button>`}</div></div>`);
 }
 // Un cambio que llega de otra persona no debe borrar lo que se está escribiendo ni mover la pantalla.
 function vistaSiCambia() {
@@ -92,49 +92,77 @@ document.addEventListener('focusout', () => setTimeout(() => { if (S.sucia) { S.
 
 function vista() {
   const el = $('#vista'); if (!el) return;
-  const r = ruta(), V = { campanas: vCampanas, c: vCampana, validador: vValidador, base: vBase, cuentas: vCuentas, usuarios: vUsuarios }[r.v] || vCampanas;
+  const r = ruta(), V = { avance: Co.vAvance, control: Co.vControl, campanas: Co.vCampanas, nueva: vNueva, fotos: vElige, entrega: vElige, c: vCampana, validador: vValidador, base: vBase, cuentas: vCuentas, usuarios: vUsuarios }[r.v] || Co.vAvance;
+  if (r.v === 'c') S.ultima = r.id;
   S.pintada = location.hash; $('#val').hidden = r.v !== 'validador';
   poner(el, V(r)); observa(); if (r.v === 'validador') montaValidador();
 }
-window.addEventListener('hashchange', () => { if (!S.yo) return; if (ruta().id !== S.entDe) { S.entDe = ruta().id; S.ent.edo = ''; } lateral(); vista(); scrollTo(0, 0); });
+window.addEventListener('hashchange', () => { if (!S.yo) return; if (ruta().id !== S.entDe) { S.entDe = ruta().id; S.ent.edo = ''; S.filtro = { edo: '', est: '', q: S.filtro.de === ruta().id ? S.filtro.q : '' }; } Co.cierra(); clearTimeout(tQ); S.max = 0; lateral(); vista(); scrollTo(0, 0); });
 
 // ---------------------------------------------------------------- campañas
-const barra = a => h`<div class="bar" title="${a.pct}% completas"><span class="s-ok" style="width:${a.t.Completa / (a.total || 1) * 100}%"></span><span class="s-inc" style="width:${(a.t.Incompleta + a.t['Por revisar']) / (a.total || 1) * 100}%"></span><span class="s-obs" style="width:${a.t.Regresar / (a.total || 1) * 100}%"></span></div>`;
-function vCampanas() {
-  const cu = S.cuentas.find(c => c.id === S.cuenta), L = S.camps.filter(c => c.cuenta === S.cuenta);
-  return h`<div class="pagehead"><h1>Campañas${cu && ` de ${cu.nombre}`}</h1></div>
-  ${editor() && !S.cuentas.length ? h`<div class="panel"><p>Primero da de alta una cuenta (por ejemplo, Uber).</p>${admin() && h`<a class="btn primary" href="#/cuentas" style="text-decoration:none">Ir a Cuentas</a>`}</div>` : ''}
-  ${editor() && cu && h`<form class="panel" id="fNueva"><h3>Nueva campaña</h3>
-    <div class="row"><label class="field" style="flex:1 1 220px"><span>Nombre</span><input type="text" name="nombre" required placeholder="Uber diciembre"></label>
-    <label class="field" style="flex:2 1 260px"><span>Plan de la campaña (Excel)</span><input type="file" name="plan" accept=".xlsx" required></label>
-    <button class="btn primary" ${!S.base ? 'disabled' : ''}>Crear campaña</button></div>
-    ${S.cargandoBase ? h`<p class="note">Cargando la base de soportes…</p>` : !S.meta && S.meta !== undefined ? h`<div class="msg warn">Primero sube la base de soportes en <a href="#/base">Base de soportes</a>: de ahí salen nombres, direcciones y medidas.</div>` : ''}</form>`}
-  ${L.length ? h`<div class="camps">${L.map(c => { const a = Ft.avance(c); return h`<a href="#/c/${c.id}/fotos"><b>${c.nombre}</b><div class="big">${a.pct}%</div>${barra(a)}<span class="note">${a.t.Completa} de ${a.total} ubicaciones completas${a.t.Regresar ? ` · ${a.t.Regresar} por regresar` : ''}</span><span class="note">Creada el ${fecha(c.creado)}</span></a>`; })}</div>` : S.listas && h`<div class="empty">Todavía no hay campañas en esta cuenta.</div>`}`;
+function vNueva() {
+  if (!editor()) return h`<div class="empty">Tu rol no permite crear campañas.</div>`;
+  const cu = S.cuentas.find(c => c.id === S.cuenta);
+  if (!cu) return h`<div class="pagehead"><h1>Nueva campaña</h1></div><div class="panel"><p>Primero da de alta una cuenta (por ejemplo, Uber).</p>${admin() && h`<a class="btn primary" href="#/cuentas" style="text-decoration:none">Ir a Cuentas</a>`}</div>`;
+  return h`<div class="pagehead"><h1>Nueva campaña</h1></div><form class="panel" id="fNueva" style="max-width:760px">
+    <label class="field"><span>Nombre</span><input type="text" name="nombre" required placeholder="${cu.nombre} diciembre"></label>
+    <label class="field"><span>Plan de la campaña (Excel)</span><input type="file" name="plan" accept=".xlsx"></label><p class="note">Si no tienes plan, déjalo vacío y agrega las ubicaciones desde la base.</p>
+    <div class="grid3">${Co.camposPeriodo({})}</div><p class="note">Si dejas las fechas vacías, se toman del plan.</p>
+    <label class="field"><span>Fotos que se piden por ubicación</span><input type="number" name="porSitio" min="1" max="60" value="2" required></label>
+    <button class="btn primary" ${!S.base ? 'disabled' : ''}>Crear campaña</button>
+    ${S.cargandoBase ? h`<p class="note">Cargando la base de soportes…</p>` : !S.meta && S.meta !== undefined ? h`<div class="msg warn" style="margin-top:10px">Primero sube la base en <a href="#/base">Base de soportes</a>: de ahí salen nombres, direcciones y medidas.</div>` : ''}</form>`;
+}
+// "Elegir fotos" y "PPT y entrega" abren la última campaña vista; si no hay, se elige una.
+function vElige(r) {
+  const L = deCuenta(), u = L.find(c => c.id === S.ultima) || (L.length === 1 && L[0]);
+  if (u) { setTimeout(() => location.replace(`#/c/${u.id}/${r.v}`)); return ''; }
+  return h`<div class="pagehead"><h1>${r.v === 'fotos' ? 'Elegir fotos' : 'PPT y entrega'}</h1></div>${L.length ? h`<p class="note">Elige una campaña.</p><div class="cards">${L.map(c => h`<a class="card click" style="text-decoration:none;color:inherit" href="#/c/${c.id}/${r.v}"><div class="t">${c.nombre}</div><div class="note">${[c.periodo || 'Única', fechasTxt(c)].filter(Boolean).join(' · ')}</div><div class="note">${ubis(c.sitios.length)}</div></a>`)}</div>` : h`<div class="empty">${S.listas ? 'Todavía no hay campañas.' : 'Cargando…'}</div>`}`;
 }
 async function leePlan(file) { const { filas } = await Pl.planDeHojas(await readXlsx(file)); return Pl.armarSitios(filas, S.base); }
 
 function vCampana(r) {
   const c = camp(r.id); if (!c) return h`<div class="empty">${S.listas ? 'Esta campaña ya no existe.' : 'Cargando…'}</div>`;
-  const T = { plan: ['Plan y ubicaciones', tPlan], fotos: ['Fotos', tFotos], entrega: ['Entrega', tEntrega] }, t = T[r.t] ? r.t : 'fotos';
-  return h`<div class="pagehead"><div class="tit"><a class="volver" href="#/">Campañas</a><h1>${c.nombre}</h1></div><a class="btn" style="text-decoration:none" href="#/validador/${c.id}">Validar artes de esta campaña</a></div>
+  const T = { plan: ['Ubicaciones', tPlan], fotos: ['Fotos', tFotos], entrega: ['PPT y entrega', tEntrega] }, t = T[r.t] ? r.t : 'fotos';
+  return h`<div class="pagehead"><div class="tit"><h1>${c.nombre}</h1><span class="note">${[c.periodo || 'Única', fechasTxt(c)].filter(Boolean).join(' · ')}</span></div><label class="field"><span>Campaña</span><select id="selCamp">${S.camps.filter(x => x.cuenta === c.cuenta && (x.activo !== false || x === c)).map(x => h`<option value="${x.id}" ${x === c ? 'selected' : ''}>${x.nombre}</option>`)}</select></label>${editor() && h`<button class="btn" type="button" data-a="cEdita">Editar campaña</button>`}<a class="btn" style="text-decoration:none" href="#/validador/${c.id}">Validar artes</a></div>
   <nav class="tabs">${Object.entries(T).map(([k, [n]]) => h`<a href="#/c/${c.id}/${k}" ${k === t ? new Raw('aria-current="page"') : ''}>${n}</a>`)}</nav>${T[t][1](c)}`;
 }
 // ---------- plan
 const POR = { id: ['ID', 'p-ok'], nombre: ['Nombre', 'p-ok'], coordenadas: ['Coordenadas', 'p-rev'], manual: ['A mano', 'p-ok'], '': ['Sin enlazar', 'p-bad'] };
 function tPlan(c) {
   const E = editor(), sin = c.sitios.filter(s => !s.id).length, av = c.sitios.filter(s => s.avisos?.length).length, q = Bs.norm(S.filtro.q), L = c.sitios.filter(s => (!S.filtro.av || s.avisos?.length) && (!q || Bs.norm(s.ppt + s.dir + s.id + s.prov).includes(q)));
-  return h`<div class="pasos"><form class="panel" id="fAjustes"><h3>Datos de la campaña</h3>
-      <label class="field"><span>Nombre</span><input type="text" name="nombre" value="${c.nombre}" required ${!E ? 'disabled' : ''}></label>
-      <label class="field"><span>Título en la PPT</span><input type="text" name="titulo" value="${c.titulo}" ${!E ? 'disabled' : ''}></label>
-      <label class="field"><span>Fotos que se piden por ubicación</span><input type="number" name="porSitio" min="1" max="60" value="${c.porSitio}" ${!E ? 'disabled' : ''}></label>
-      ${E && h`<div class="row"><button class="btn primary">Guardar</button>${admin() && h`<button type="button" class="btn danger" data-a="borraCamp">Eliminar campaña</button>`}</div>`}</form>
-    <div class="panel"><h3>${plural(c.sitios.length, 'ubicación', 'ubicaciones')}</h3><p>${sin ? `${plural(sin, 'ubicación', 'ubicaciones')} sin enlazar con la base: escribe su ID en la tabla.` : 'Todas enlazadas con la base de soportes.'}${av ? ` ${plural(av, 'ubicación', 'ubicaciones')} con avisos.` : ''}</p>
-      ${E && h`<label class="field"><span>Actualizar con otra versión del plan</span><input type="file" id="planNuevo" accept=".xlsx" ${!S.base ? 'disabled' : ''}></label><p class="note">Se conservan las fotos elegidas y los nombres corregidos de las ubicaciones que sigan en el plan.</p>`}</div></div>
+  return h`<div class="pasos"><div class="panel"><h3>${ubis(c.sitios.length)}</h3><p>${!c.sitios.length ? 'Sube un plan o agrega ubicaciones desde la base.' : sin ? `${ubis(sin)} sin enlazar con la base: escribe su ID en la tabla.` : 'Todas enlazadas con la base de soportes.'}${av ? ` ${ubis(av)} con avisos.` : ''}</p>
+      ${E && h`<label class="field"><span>Actualizar con otra versión del plan</span><input type="file" id="planNuevo" accept=".xlsx" ${!S.base ? 'disabled' : ''}></label><p class="note">Se conservan las fotos elegidas, los datos corregidos y las ubicaciones que agregaste a mano.</p>`}</div>
+    ${E && h`<div class="panel"><h3>Agregar ubicaciones</h3><label class="field"><span>Buscar en la base: nombre, dirección, ID o proveedor</span><input type="search" id="qAgrega" value="${S.qAgrega}" ${!S.base ? 'disabled' : ''}></label><div id="resAgrega">${resAgrega(c)}</div><button type="button" class="btn" data-a="uNueva">Agregar una que no está en la base</button></div>`}</div>
   <div class="toolbar" style="margin-top:14px"><label class="grow">Buscar<input type="search" id="q" value="${S.filtro.q}"></label><div class="chips"><button data-a="soloAvisos" aria-pressed="${!!S.filtro.av}">Solo con avisos (${av})</button></div></div>
-  <div class="tablebox"><table><thead><tr><th>Nº</th><th>Nombre en la PPT</th><th>Estado</th><th>Medidas de arte</th><th>ID en la base</th><th>Proveedor</th></tr></thead><tbody>${L.map(s => h`<tr data-k="${s.k}"><td class="num">${s.n}</td>
+  <div class="tablebox"><table><thead><tr><th>Nº</th><th>Nombre en la PPT</th><th>Estado</th><th>Medidas de arte</th><th>ID en la base</th><th>Media owner</th>${E && h`<th></th>`}</tr></thead><tbody>${L.map(s => h`<tr data-k="${s.k}"><td class="num">${s.n}</td>
     <td>${E ? h`<input type="text" data-c="ppt" value="${s.ppt}" aria-label="Nombre en la PPT">` : s.ppt}${s.ppt !== s.nombre && h`<span class="sub">En la base: ${s.nombre}</span>`}${(s.avisos || []).map(a => h`<span class="aviso">${a}</span>`)}</td>
     <td>${Bs.estadoTexto(s.edo)}<span class="sub">${s.cd}</span></td><td class="med">${E ? h`<input type="text" data-c="medidas" value="${Bs.medidasTexto(s.medidas)}" aria-label="Medidas de arte">` : Bs.medidasTexto(s.medidas)}<span class="sub">${s.fmt}</span></td>
-    <td>${E ? h`<input type="text" data-c="id" value="${s.id}" style="min-width:90px;width:100px" aria-label="ID en la base">` : s.id} <span class="pill ${(POR[s.por] || POR[''])[1]}">${(POR[s.por] || POR[''])[0]}</span></td><td>${s.prov}</td></tr>`)}</tbody></table></div>`;
+    <td>${E ? h`<input type="text" data-c="id" value="${s.id}" style="min-width:90px;width:100px" aria-label="ID en la base">` : s.id} <span class="pill ${(POR[s.por] || POR[''])[1]}">${(POR[s.por] || POR[''])[0]}</span></td><td>${s.prov}<span class="sub">${s.esp}</span></td>${E && h`<td><div class="row" style="flex-wrap:nowrap"><button class="btn small" type="button" data-a="uEdita">Editar</button><button class="btn small" type="button" data-a="uDuplica">Duplicar</button><button class="btn small danger" type="button" data-a="uQuita">Quitar</button></div></td>`}</tr>`)}</tbody></table></div>`;
+}
+function buscaBase(txt, max) {
+  const w = String(txt || '').split(/\s+/).map(Bs.norm).filter(Boolean), R = []; let n = 0; if (!S.base || !w.length) return { R, n, w };
+  for (const d of S.base.todos) { d._ ||= Bs.norm(d.id) + ' ' + Bs.norm(d.nom) + ' ' + Bs.norm(d.dir) + ' ' + Bs.norm(d.prov) + ' ' + Bs.norm(d.cd); if (w.every(x => d._.includes(x))) { n++; if (R.length < max) R.push(d); } }
+  return { R, n, w };
+}
+function resAgrega(c) {
+  const { R, n, w } = buscaBase(S.qAgrega, 8), ya = new Set(c.sitios.map(s => s.id)); if (!w.length) return h`<p class="note"></p>`;
+  return h`${R.map(d => h`<div class="agr"><div><b>${d.nom}</b><span class="sub">${[d.id, d.prov, d.dir].filter(Boolean).join(' · ')}</span></div>${ya.has(d.id) ? h`<span class="note">Ya está</span>` : h`<button type="button" class="btn small" data-a="uAgrega" data-id="${d.id}">Agregar</button>`}</div>`)}<p class="note">${n > 8 ? `${nf(n)} resultados; escribe más para afinar.` : n ? '' : 'Sin resultados.'}</p>`;
+}
+// Guarda la lista de ubicaciones con su numeración al día.
+const guardaSitios = (c, sitios, mas = []) => { sitios.forEach((s, i) => { s.n = i + 1; }); c.sitios = sitios; return B.cambiar('campanas/' + c.id, [[['sitios'], sitios], ...mas]); };
+const claveLibre = (c, k) => { const b = k.replace(/~\d+$/, ''); let n = 1, x = b; while (c.sitios.some(s => s.k === x)) x = b + '~' + ++n; return x; };
+async function quitaSitio(c, s) {
+  const n = c.seleccion?.[s.k]?.fotos?.length || 0;
+  if (!confirm(`¿Quitar "${s.ppt}" de esta campaña?${n ? ` Se pierde la elección de ${plural(n, 'foto')}.` : ''} Los archivos de las fotos y la base no se tocan.`)) return;
+  await guardaSitios(c, structuredClone(c.sitios.filter(x => x.k !== s.k)), [[['seleccion', s.k], undefined], [['conteo', s.k], undefined], ...Object.entries(c.equivalencias || {}).filter(([, k]) => k === s.k).map(([g]) => [['equivalencias', g], undefined])]);
+  vista(); toast('Ubicación quitada.');
+}
+async function guardaUbi(c, k, d) {
+  const med = Bs.leerMedidas(d.get('medidas')), v = Object.fromEntries(['ppt', 'dir', 'edo', 'cd', 'prov', 'esp', 'fmt'].map(x => [x, Bs.limpio(d.get(x))])); if (d.get('medidas').trim() && !med.length) throw new Error('Escribe las medidas así: 510x1550 / 510x1300');
+  const L = structuredClone(c.sitios), s = L.find(x => x.k === k);
+  if (s) { if (Bs.estadoTexto(s.edo) === v.edo) v.edo = s.edo; const m2 = Bs.medidasTexto(med) !== Bs.medidasTexto(s.medidas), p2 = v.ppt !== s.ppt; Object.assign(s, v, { editada: true, ...(p2 ? { pptEdit: true } : {}), ...(m2 ? { medidas: med, medEdit: true } : {}) }); if (m2) s.avisos = (s.avisos || []).filter(a => !/medida|plan pide/i.test(a)); }
+  else L.push({ ...Pl.sitio({ id: '', nom: v.ppt, dir: v.dir, edo: v.edo, cd: v.cd, prov: v.prov, px: '', fmt: v.fmt, lat: '', lng: '', per: '' }, null), k: claveLibre(c, 'm' + (Bs.norm(v.ppt).slice(0, 80) || 'x')), ppt: v.ppt, esp: v.esp, medidas: med, medEdit: true, pptEdit: true, mano: true, avisos: med.length ? [] : ['Sin medida de arte.'] });
+  await guardaSitios(c, L); Co.cierra(); vista(); toast(s ? 'Ubicación guardada.' : 'Ubicación agregada.');
 }
 async function editaSitio(c, k, campo, valor) {
   const sitios = structuredClone(c.sitios), i = sitios.findIndex(s => s.k === k), s = sitios[i];
@@ -151,7 +179,9 @@ async function editaSitio(c, k, campo, valor) {
 }
 async function planNuevo(c, file) {
   const nuevos = await leePlan(file), antes = new Map(c.sitios.map(s => [s.k, s]));
-  for (const s of nuevos) { const a = antes.get(s.k); if (!a) continue; if (a.pptEdit) { s.ppt = a.ppt; s.pptEdit = true; } if (a.medEdit) { s.medidas = a.medidas; s.medEdit = true; } if (a.por === 'manual') { const { k, n } = s; Object.assign(s, a, { k, n }); } antes.delete(s.k); }
+  for (const s of nuevos) { const a = antes.get(s.k); if (!a) continue; if (a.pptEdit) { s.ppt = a.ppt; s.pptEdit = true; } if (a.medEdit) { s.medidas = a.medidas; s.medEdit = true; } if (a.por === 'manual' || a.editada) { const { k, n } = s; Object.assign(s, a, { k, n }); } antes.delete(s.k); }
+  // Lo que se agregó a mano se queda al final, aunque el plan nuevo no lo traiga.
+  for (const a of [...antes.values()]) if (a.mano) { nuevos.push({ ...a, n: nuevos.length + 1 }); antes.delete(a.k); }
   const conFotos = [...antes.values()].filter(s => c.seleccion?.[s.k]?.fotos?.length).length;
   if (antes.size && !confirm(`${plural(antes.size, 'ubicación ya no viene', 'ubicaciones ya no vienen')} en este plan${conFotos ? ` (${conFotos} con fotos elegidas)` : ''}. ¿Reemplazar el plan?`)) return;
   await B.cambiar('campanas/' + c.id, [[['sitios'], nuevos]]); toast(`Plan actualizado: ${plural(nuevos.length, 'ubicación', 'ubicaciones')}.`);
@@ -169,7 +199,7 @@ function tFotos(c) {
   <div id="prog" class="note" role="status" style="margin-top:10px"></div>
   ${f && h`<p class="note">${plural(f.grupos.reduce((x, g) => x + g.fotos.length, 0), 'foto')} en ${plural(f.grupos.length, 'carpeta')} · ${f.nombre}${f.nota ? ' · ' + f.nota : ''}</p>`}
   <div id="pend">${A && pendientes(c, A)}</div>
-  ${!f ? h`<div class="empty">Conecta las fotos para empezar a elegir. Avance guardado: ${a.t.Completa} de ${a.total} ubicaciones completas.</div>` : h`<div id="filtros">${filtros(c, A)}</div><div id="sitios">${lista(c, A)}</div>`}`;
+  ${!f ? h`<div class="empty">Conecta las fotos para empezar a elegir. Avance guardado: ${a.t.Completa} de ${a.total} ubicaciones comprobadas.</div>` : h`<div id="filtros">${filtros(c, A)}</div><div id="sitios">${lista(c, A)}</div>`}`;
 }
 function pendientes(c, A) {
   const P = A.pendientes, claras = P.filter(p => p.clara).length, E = editor();
@@ -182,22 +212,22 @@ function pendientes(c, A) {
       ${E ? h`<div class="row"><button class="btn" data-a="confirma">Confirmar</button><button class="btn" data-a="ignora">No es de este plan</button></div>` : h`<span></span>`}</div>`)}</div>`;
 }
 const estadoDe = (c, A, s) => Ft.estadoSitio(c.seleccion?.[s.k], A.fotos.get(s.k)?.length || 0, c.porSitio);
-const pasa = (c, A, s) => { const f = S.filtro, q = Bs.norm(f.q); return (!f.edo || Bs.estadoTexto(s.edo) === f.edo) && (!f.est || estadoDe(c, A, s) === f.est) && (!q || Bs.norm(s.ppt + s.nombre + s.dir + s.id).includes(q)); };
+const pasa = (c, A, s) => { const f = S.filtro, q = Bs.norm(f.q); return (!f.edo || Bs.estadoTexto(s.edo) === f.edo) && (!f.est || Ft.ESTATUS[estadoDe(c, A, s)] === f.est) && (!q || Bs.norm(s.ppt + s.nombre + s.dir + s.id).includes(q)); };
 function filtros(c, A) {
-  const n = {}; for (const s of c.sitios) { const e = estadoDe(c, A, s); n[e] = (n[e] || 0) + 1; }
-  const edos = [...new Set(c.sitios.map(s => Bs.estadoTexto(s.edo)))].filter(Boolean).sort(), comp = n.Completa || 0;
-  return h`<div class="toolbar" style="margin-top:14px"><div style="flex:1 1 100%"><b>${comp} de ${c.sitios.length} completas</b> <span class="note">Una ubicación se completa con ${plural(c.porSitio, 'foto elegida', 'fotos elegidas')}.</span></div>
+  const n = {}; for (const s of c.sitios) { const e = Ft.ESTATUS[estadoDe(c, A, s)]; n[e] = (n[e] || 0) + 1; }
+  const edos = [...new Set(c.sitios.map(s => Bs.estadoTexto(s.edo)))].filter(Boolean).sort(), comp = n.Comprobado || 0;
+  return h`<div class="toolbar" style="margin-top:14px"><div style="flex:1 1 100%"><b>${comp} de ${c.sitios.length} comprobadas</b> <span class="note">Se comprueba con ${plural(c.porSitio, 'foto elegida', 'fotos elegidas')}.</span></div>
     <label class="grow">Buscar<input type="search" id="q" value="${S.filtro.q}"></label><label>Estado<select id="fEdo"><option value="">Todos</option>${edos.map(e => h`<option ${e === S.filtro.edo ? 'selected' : ''}>${e}</option>`)}</select></label>
-    <div class="chips"><button data-est="" aria-pressed="${!S.filtro.est}">Todas</button>${Ft.ESTADOS.filter(e => n[e]).map(e => h`<button data-est="${e}" aria-pressed="${S.filtro.est === e}">${e} (${n[e]})</button>`)}</div></div>`;
+    <div class="chips"><button data-est="" aria-pressed="${!S.filtro.est}">Todas</button>${['Comprobado', 'En revisión', 'Con observaciones', 'Pendiente'].filter(e => n[e]).map(e => h`<button data-est="${e}" aria-pressed="${S.filtro.est === e}">${e} (${n[e]})</button>`)}</div></div>`;
 }
 function lista(c, A) { const L = c.sitios.filter(s => pasa(c, A, s)); return L.length ? L.map(s => tarjeta(c, A, s)) : h`<div class="empty">Ninguna ubicación con estos filtros.</div>`; }
 function tarjeta(c, A, s) {
   const F = A.fotos.get(s.k) || [], sel = c.seleccion?.[s.k] || {}, ids = (sel.fotos || []).map(f => f.id), e = estadoDe(c, A, s), E = editor(), G = A.carpetas.get(s.k) || [];
   const faltan = (sel.fotos || []).filter(f => !F.some(x => x.id === f.id)).length, otros = G.reduce((a, g) => a + g.otros, 0), com = G.flatMap(g => g.comentarios || []);
   return h`<section class="sitio" data-k="${s.k}"><header><div><h3>${s.n}. ${s.ppt}</h3><span class="sub">${[Bs.estadoTexto(s.edo), s.prov, s.ppt !== s.nombre ? 'Base: ' + s.nombre : ''].filter(Boolean).join(' · ')}${G.filter(g => g.url).map(g => h` · <a href="${g.url}" target="_blank" rel="noopener">Carpeta</a>`)}</span>
-      ${com.map(t => h`<span class="aviso">Reporte: ${t}</span>`)}${faltan > 0 && h`<span class="aviso">${plural(faltan, 'foto elegida ya no está', 'fotos elegidas ya no están')} en las fotos cargadas.</span>`}${otros > 0 && h`<span class="aviso">${plural(otros, 'archivo')} en formato que no se puede usar (HEIC, video…).</span>`}</div>
-    <div class="acc"><span class="pill p-${e.replace(/ /g, '-')}">${e}</span><span class="note">${ids.length} de ${c.porSitio}</span>
-      ${E && F.length > 0 && h`<button class="btn small" data-a="todas">${ids.length ? 'Quitar todas' : 'Elegir todas'}</button>`}${E && e === 'Incompleta' && h`<button class="btn small" data-m="completa">Dar por completa</button>`}
+      ${sel.com && h`<span class="aviso">Comentario: ${sel.com}</span>`}${com.map(t => h`<span class="aviso">Reporte: ${t}</span>`)}${faltan > 0 && h`<span class="aviso">${plural(faltan, 'foto elegida ya no está', 'fotos elegidas ya no están')} en las fotos cargadas.</span>`}${otros > 0 && h`<span class="aviso">${plural(otros, 'archivo')} en formato que no se puede usar (HEIC, video…).</span>`}</div>
+    <div class="acc">${Co.pill(e)}<span class="note">${ids.length} de ${c.porSitio}</span>
+      ${E && F.length > 0 && h`<button class="btn small" data-a="todas">${ids.length ? 'Quitar todas' : 'Elegir todas'}</button>`}${E && ids.length > 0 && ids.length < c.porSitio && sel.marca !== 'completa' && h`<button class="btn small" data-m="completa">Dar por comprobada</button>`}
       ${E && h`<button class="btn small" data-m="regresar" aria-pressed="${sel.marca === 'regresar'}">${sel.marca === 'regresar' ? 'Quitar "Regresar"' : 'Regresar'}</button>`}${E && !ids.length && h`<button class="btn small" data-m="nohay" aria-pressed="${sel.marca === 'nohay'}">${sel.marca === 'nohay' ? 'Quitar "No hay"' : 'No hay'}</button>`}</div></header>
     ${F.length > 0 && h`<div class="fotos">${F.map((f, i) => { const n = ids.indexOf(f.id) + 1; return h`<div class="foto" data-f="${f.id}"><img alt="${f.nombre}" data-min="${f.id}"><button class="ele" aria-pressed="${n > 0}" aria-label="Elegir ${f.nombre}" ${!E ? 'disabled' : ''}></button><span class="num">${n || ''}</span><button class="ver" data-v="${i}">Ver</button></div>`; })}</div>`}</section>`;
 }
@@ -231,11 +261,11 @@ async function mini(img) {
   if (f.thumb && !minis.has(id)) { img.referrerPolicy = 'no-referrer'; img.onerror = plan2; img.src = f.thumb.replace(/=s\d+$/, '=s480'); } else plan2();
 }
 async function guardaSel(c, k, sel) {
-  const v = sel.fotos?.length || sel.marca ? { fotos: sel.fotos || [], marca: sel.marca || '', por: S.user.email, en: new Date().toISOString() } : undefined;
+  const com = sel.com ?? c.seleccion?.[k]?.com ?? '', v = sel.fotos?.length || sel.marca || com ? { fotos: sel.fotos || [], marca: sel.marca || '', com, por: S.user.email, en: new Date().toISOString() } : undefined;
   c.seleccion = { ...c.seleccion, [k]: v }; if (!v) delete c.seleccion[k];
-  refrescaFotos(k); await B.cambiar('campanas/' + c.id, [[['seleccion', k], v]]);
+  if (ruta().t === 'fotos' && ruta().v === 'c') refrescaFotos(k); await B.cambiar('campanas/' + c.id, [[['seleccion', k], v]]);
 }
-const alterna = (c, k, id) => { const s = c.seleccion?.[k] || {}, f = fotoPorId(id), ya = (s.fotos || []).some(x => x.id === id), fotos = ya ? s.fotos.filter(x => x.id !== id) : [...(s.fotos || []), { id, n: f.nombre }]; return guardaSel(c, k, { fotos, marca: s.marca === 'nohay' || (!fotos.length && s.marca === 'completa') ? '' : s.marca }); };
+const alterna = (c, k, id) => { const s = c.seleccion?.[k] || {}, f = fotoPorId(id), ya = (s.fotos || []).some(x => x.id === id), fotos = ya ? s.fotos.filter(x => x.id !== id) : [...(s.fotos || []), { id, n: f.nombre }]; return guardaSel(c, k, { fotos, marca: ['nohay', 'revision'].includes(s.marca) || (!fotos.length && s.marca === 'completa') ? '' : s.marca }); };
 async function usarFuente(c, f) {
   // Al volver a leer se suelta la fuente anterior, pero las miniaturas ya hechas se aprovechan.
   S.fuentes[c.id] = f; vista(); const A = asigna(c), conteo = Object.fromEntries(c.sitios.map(s => [s.k, A.fotos.get(s.k).length]));
@@ -278,7 +308,7 @@ function mueve(a) {
   const n = asigna(V.c).fotos.get(V.k).length; V.i = (V.i + +a + n) % n; visor();
 }
 $('#visor').addEventListener('click', e => { const b = e.target.closest('[data-w]'); if (b) mueve(b.dataset.w); else if (e.target.classList.contains('vi')) mueve('x'); });
-document.addEventListener('keydown', e => { if (!V) return; const m = { Escape: 'x', ArrowLeft: -1, ArrowRight: 1, ' ': 'elige', Enter: 'elige' }[e.key]; if (m == null || (m === 'elige' && !editor())) return; e.preventDefault(); mueve(m); });
+document.addEventListener('keydown', e => { if (!V) { if (e.key === 'Escape' && !$('#cajon')?.hidden) Co.cierra(); else if ((e.key === 'Enter' || e.key === ' ') && e.target.dataset?.ir) { e.preventDefault(); e.target.click(); } return; } const m = { Escape: 'x', ArrowLeft: -1, ArrowRight: 1, ' ': 'elige', Enter: 'elige' }[e.key]; if (m == null || (m === 'elige' && !editor())) return; e.preventDefault(); mueve(m); });
 
 // ---------- entrega
 function itemsDe(c, sinFoto, edo) {
@@ -340,19 +370,21 @@ async function entrega(c, fd, acc) {
     // Con una PPT ya hecha solo hacen falta las fotos que se van a poner, no todas las elegidas.
     const foto = (s, e) => { const f = (A?.fotos.get(s.k) || []).find(y => y.id === e.id); if (!f) throw new Error(`Falta cargar la foto ${e.n} de ${s.ppt}. Vuelve a cargar las fotos en la pestaña Fotos.`); return f; };
     const r = P ? await Pb.actualizarPpt({ ...comun, base: P.base, manual: P.manual, modos: P.modos, sitios: c.sitios, items: itemsPpt(c), foto }) : await Pp.crearPpt({ ...comun, items }), mb = Math.max(1, Math.round(r.blob.size / 1048576));
-    if (acc === 'slides') { pr.textContent = `Subiendo ${mb} MB a Google Slides…`; const j = await Dr.crearSlides(r.blob, `Testigos ${nombre}`, token); poner(pr, h`Listo: <a href="${j.webViewLink}" target="_blank" rel="noopener">abrir la presentación en Google Slides</a>. Quedó en tu Mi unidad.`); return; }
-    Pp.descargar(r.blob, `Testigos ${nombre}.pptx`); pr.textContent = `Listo: ${plural(r.diapositivas, 'diapositiva')}, ${mb} MB.${P ? ` Agregué ${plural(r.agregadas, 'ubicación', 'ubicaciones')}, completé ${plural(r.completadas, 'pendiente')} y cambié fotos en ${plural(r.conFotos, 'ubicación', 'ubicaciones')}.` : ''}${r.blob.size > Dr.MAX_SLIDES ? ' Pasa de 100 MB: Google Slides no la podrá convertir. Usa calidad Ligera o descarga por estado.' : ''}`;
+    // Queda registro de qué ubicaciones ya salieron en una PPT (columna PPT de Control).
+    const lista2 = async () => { if (!editor()) return; const en = new Date().toISOString(), ks = (P ? itemsPpt(c).filter(x => x.elegidas.length) : items.filter(x => x.fotos.length)).map(x => x.s.k); if (ks.length) await B.cambiar('campanas/' + c.id, ks.map(k => [['enPpt', k], en])).catch(console.error); };
+    if (acc === 'slides') { pr.textContent = `Subiendo ${mb} MB a Google Slides…`; const j = await Dr.crearSlides(r.blob, `Testigos ${nombre}`, token); await lista2(); poner(pr, h`Listo: <a href="${j.webViewLink}" target="_blank" rel="noopener">abrir la presentación en Google Slides</a>. Quedó en tu Mi unidad.`); return; }
+    Pp.descargar(r.blob, `Testigos ${nombre}.pptx`); await lista2(); pr.textContent = `Listo: ${plural(r.diapositivas, 'diapositiva')}, ${mb} MB.${P ? ` Agregué ${plural(r.agregadas, 'ubicación', 'ubicaciones')}, completé ${plural(r.completadas, 'pendiente')} y cambié fotos en ${plural(r.conFotos, 'ubicación', 'ubicaciones')}.` : ''}${r.blob.size > Dr.MAX_SLIDES ? ' Pasa de 100 MB: Google Slides no la podrá convertir. Usa calidad Ligera o descarga por estado.' : ''}`;
   } catch (e) { pr.textContent = ''; throw e; } finally { bar.hidden = true; }
 }
 
 // ---------------------------------------------------------------- validador
 function vValidador(r) {
-  const L = S.camps.filter(c => c.cuenta === S.cuenta), id = r.id || L[0]?.id || '';
+  const L = deCuenta(), id = r.id || L[0]?.id || '';
   return h`<div class="pagehead"><h1>Validador de artes</h1><label class="field"><span>Revisar contra</span><select id="selVal">${r.id.startsWith('s-') && h`<option value="${r.id}" selected>Soporte ${r.id.slice(2)}</option>`}${L.map(c => h`<option value="${c.id}" ${c.id === id ? 'selected' : ''}>${c.nombre}</option>`)}</select></label></div>${!id && h`<div class="empty">Crea una campaña o elige un soporte en <a href="#/base">Base de soportes</a> para tener medidas contra qué revisar.</div>`}`;
 }
 let marcoVal, dado = '';
 function montaValidador() {
-  const r = ruta(), L = S.camps.filter(c => c.cuenta === S.cuenta), id = r.id || L[0]?.id; $('#val').hidden = !id; if (!id) return;
+  const r = ruta(), L = deCuenta(), id = r.id || L[0]?.id; $('#val').hidden = !id; if (!id) return;
   let plan = null;
   if (id.startsWith('s-')) { const d = S.base?.porId.get(id.slice(2)); if (d) plan = Pl.planValidador(Bs.nombrePpt(d.nom, d.dir), [{ n: 1, ...Pl.sitio({ px: '' }, { d, por: 'manual' }) }]); }
   else { const c = camp(id); if (c) plan = Pl.planValidador(c.nombre, c.sitios); }
@@ -370,8 +402,7 @@ function vBase() {
     <div class="panel"><h3>Buscar</h3><label class="field"><span>Nombre, dirección, ID o proveedor</span><input type="search" id="qBase" value="${S.qBase || ''}" ${!S.base ? 'disabled' : ''}></label>${S.cargandoBase && h`<p>Cargando la base…</p>`}</div></div><div id="resBase" style="margin-top:14px">${resBase()}</div>`;
 }
 function resBase() {
-  const w = String(S.qBase || '').split(/\s+/).map(Bs.norm).filter(Boolean); if (!S.base || !w.length) return '';
-  const R = []; let n = 0; for (const d of S.base.todos) { d._ ||= Bs.norm(d.id) + ' ' + Bs.norm(d.nom) + ' ' + Bs.norm(d.dir) + ' ' + Bs.norm(d.prov) + ' ' + Bs.norm(d.cd); if (w.every(x => d._.includes(x))) { n++; if (R.length < 60) R.push(d); } }
+  const { R, n, w } = buscaBase(S.qBase, 60); if (!w.length) return '';
   if (!n) return h`<div class="empty">Sin resultados.</div>`;
   return h`<p class="note">${plural(n, 'resultado')}${n > 60 ? '; se muestran los primeros 60' : ''}.</p><div class="tablebox"><table><thead><tr><th>ID</th><th>Nombre</th><th>Estado</th><th>Medidas de arte</th><th>Formatos</th><th>Proveedor</th><th></th></tr></thead><tbody>${R.map(d => h`<tr><td class="mono">${d.id}</td><td class="ub">${d.nom}<small>${d.dir}</small>${d.nota && h`<small>Comentario: ${d.nota.slice(0, 240)}</small>`}</td><td>${Bs.estadoTexto(d.edo)}</td><td class="mono" style="white-space:normal">${Bs.medidasTexto(Bs.medidasArte(d.px, d.nota))}</td><td>${d.fmt}</td><td>${d.prov}</td><td><a class="btn small" style="text-decoration:none" href="#/validador/s-${d.id}">Validar arte</a></td></tr>`)}</tbody></table></div>`;
 }
@@ -403,25 +434,60 @@ async function ocupa(btn, fn) {
   if (S.ocupado) return toast('Espera a que termine lo que está en curso.'); S.ocupado = '1'; if (btn) btn.disabled = true;
   try { await fn(); } catch (e) { falla(e); } finally { S.ocupado = ''; if (btn?.isConnected) btn.disabled = false; if (S.sucia) { S.sucia = false; const p = $('#prog')?.innerHTML; vistaSiCambia(); if (p && $('#prog')) $('#prog').innerHTML = p; } }
 }
+const deForma = d => { const v = { nombre: Bs.limpio(d.get('nombre')), titulo: Bs.limpio(d.get('titulo')), periodo: d.get('periodo'), ini: d.get('ini'), fin: d.get('fin'), porSitio: Math.max(1, +d.get('porSitio') || 2) }; if (v.ini && v.fin && v.fin < v.ini) throw new Error('La fecha de fin es anterior a la de inicio.'); return v; };
+const irA = (f, v) => { if (f === 'st') { S.F.st = v; } else S.F[f] = v === '—' ? '' : v; if (f !== 'st') S.F.st = ''; S.max = 0; if (ruta().v === 'control') vista(); else location.hash = '#/control'; };
+const cuerpo = () => poner($('#cuerpo'), ruta().v === 'control' ? Co.cControl() : Co.cAvance());
 document.addEventListener('submit', e => {
   e.preventDefault(); const f = e.target, d = new FormData(f), b = e.submitter, c = actual();
   const A = {
     fLogin: () => B.entrar(),
-    fNueva: async () => { const cu = S.cuentas.find(x => x.id === S.cuenta), sitios = await leePlan(d.get('plan')), id = B.nuevoId(); await B.guardar('campanas/' + id, { cuenta: cu.id, nombre: Bs.limpio(d.get('nombre')), titulo: cu.titulo || 'TESTIGOS DE CAMPAÑA', porSitio: 2, porDiap: 2, carpeta: '', sitios, equivalencias: {}, seleccion: {}, conteo: {}, creado: new Date().toISOString(), por: S.user.email }); location.hash = `#/c/${id}/plan`; toast(`Campaña creada con ${plural(sitios.length, 'ubicación', 'ubicaciones')}.`); },
-    fAjustes: async () => { await B.cambiar('campanas/' + c.id, [[['nombre'], Bs.limpio(d.get('nombre'))], [['titulo'], Bs.limpio(d.get('titulo'))], [['porSitio'], Math.max(1, +d.get('porSitio') || 1)]]); toast('Guardado.'); },
+    fNueva: async () => {
+      const cu = S.cuentas.find(x => x.id === S.cuenta), plan = d.get('plan'), sitios = plan?.size ? await leePlan(plan) : [], id = B.nuevoId(), fe = fechasDe(sitios.find(s => s.per)?.per);
+      await B.guardar('campanas/' + id, { cuenta: cu.id, nombre: Bs.limpio(d.get('nombre')), titulo: cu.titulo || 'TESTIGOS DE CAMPAÑA', periodo: d.get('periodo'), ini: d.get('ini') || (d.get('fin') ? '' : fe.ini), fin: d.get('fin') || (d.get('ini') ? '' : fe.fin), activo: true, porSitio: Math.max(1, +d.get('porSitio') || 2), porDiap: 2, carpeta: '', sitios, equivalencias: {}, seleccion: {}, conteo: {}, creado: new Date().toISOString(), por: S.user.email });
+      location.hash = `#/c/${id}/plan`; toast(`Campaña creada con ${ubis(sitios.length)}.`);
+    },
+    fCampana: async () => { const v = deForma(d); await B.cambiar('campanas/' + f.dataset.c, Object.entries(v).map(([k, x]) => [[k], x])); Co.cierra(); vista(); toast('Campaña guardada.'); },
+    fDuplica: async () => {
+      const o = camp(f.dataset.c), v = deForma(d), ks = new Set(d.getAll('k')), sitios = structuredClone(o.sitios.filter(s => ks.has(s.k))); if (S.camps.some(x => x.cuenta === o.cuenta && Bs.norm(x.nombre) === Bs.norm(v.nombre))) throw new Error('Ya existe una campaña con ese nombre.');
+      sitios.forEach((s, i) => { s.n = i + 1; }); const id = B.nuevoId();
+      await B.guardar('campanas/' + id, { cuenta: o.cuenta, ...v, activo: true, porDiap: o.porDiap || 2, carpeta: '', sitios, equivalencias: {}, seleccion: {}, conteo: {}, creado: new Date().toISOString(), por: S.user.email }); Co.cierra(); vista(); toast(`Copia creada con ${ubis(sitios.length)}.`);
+    },
+    fUbi: () => guardaUbi(camp(f.dataset.c), f.dataset.k, d),
+    fFicha: async () => { const o = camp(f.dataset.c), k = f.dataset.k; await guardaSel(o, k, { fotos: o.seleccion?.[k]?.fotos, marca: d.get('marca'), com: d.get('com').trim() }); Co.cierra(); vista(); toast('Guardado.'); },
     fDrive: () => leerDrive(c, d.get('carpeta')), fZip: () => leerZip(c, d.get('zip'), d.get('rep')?.size ? d.get('rep') : null), fEntrega: () => entrega(c, d, b.value),
     fCuenta: async () => { const n = Bs.limpio(d.get('nombre')), id = Bs.norm(n).toLowerCase(); if (!id || S.cuentas.some(x => x.id === id)) throw new Error('Esa cuenta ya existe.'); await B.guardar('cuentas/' + id, { nombre: n, titulo: Bs.limpio(d.get('titulo')) || `TESTIGOS DE CAMPAÑA ${n.toUpperCase()}` }); f.reset(); toast('Cuenta agregada.'); },
     fUsuario: async () => { const m = d.get('mail').trim().toLowerCase(); if (!m.endsWith('@' + DOMINIO)) throw new Error(`El correo debe ser @${DOMINIO}.`); await B.guardar('usuarios/' + m, { nombre: Bs.limpio(d.get('nombre')), rol: d.get('rol'), activo: true }); f.reset(); toast('Acceso listo.'); },
   }[f.id]; if (A) ocupa(b, A);
 });
 document.addEventListener('click', e => {
-  const b = e.target.closest('button'); if (!b || b.closest('#visor')) return; const c = actual(), k = b.closest('.sitio')?.dataset.k, g = b.closest('.pend');
+  if (e.target.id === 'velo') return Co.cierra();
+  const vf = e.target.closest('[data-verfotos]'); if (vf) { S.filtro = { edo: '', est: '', q: vf.dataset.verfotos, de: vf.getAttribute('href').split('/')[2] }; if (location.hash === vf.getAttribute('href')) { Co.cierra(); vista(); } return; }
+  const ir = e.target.closest('[data-ir]'); if (ir) return irA(ir.dataset.ir, ir.dataset.val);
+  const b = e.target.closest('button'), fila = e.target.closest('[data-fila]');
+  if (fila && !b) return Co.fichaSitio(camp(fila.dataset.fila), fila.dataset.k);
+  if (!b || b.closest('#visor')) return; const c = camp(b.closest('[data-camp]')?.dataset.camp) || actual(), k = b.closest('.sitio')?.dataset.k, g = b.closest('.pend');
+  if (b.dataset.mod) { const m = MODULOS.find(x => x.id === b.dataset.mod); if (m.id === S.modulo) { S.abierto = S.abierto === m.id ? '' : m.id; return lateral(); } location.hash = '#/' + m.ini; return; }
+  if (b.dataset.per != null) { S.F.per = b.dataset.per; b.parentElement.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); return cuerpo(); }
+  const ubi = c?.sitios.find(s => s.k === b.closest('tr[data-k]')?.dataset.k);
   if (b.dataset.est != null) { S.filtro.est = b.dataset.est; const A = asigna(c); poner($('#filtros'), filtros(c, A)); poner($('#sitios'), lista(c, A)); return observa(); }
   if (b.classList.contains('ele')) return alterna(c, k, b.parentElement.dataset.f).catch(falla);
   if (b.dataset.v != null) { V = { c, k, i: +b.dataset.v }; return visor(); }
   if (b.dataset.m) { const s = c.seleccion?.[k] || {}; return guardaSel(c, k, { fotos: s.fotos, marca: s.marca === b.dataset.m ? '' : b.dataset.m }).catch(falla); }
   const A = {
-    tema: () => { const o = document.documentElement.dataset, t = o.theme !== 'dark'; if (t) o.theme = 'dark'; else delete o.theme; try { localStorage.setItem('bym-tema', t ? 'dark' : 'light'); } catch { /* */ } montaTema(); },
+    tema: () => { const o = document.documentElement.dataset, t = o.theme !== 'dark'; if (t) o.theme = 'dark'; else delete o.theme; try { localStorage.setItem('bym-tema', t ? 'dark' : 'light'); } catch { /* */ } montaTema(); lateral(); },
+    cierra: Co.cierra, mas: () => { S.max = (S.max || 150) + 300; cuerpo(); }, limpiaF: () => { S.F = F0(); vista(); },
+    excel: async () => { Pp.descargar(await hacerXlsx('Control', Co.hojaControl()), `Control ${S.cuentas.find(x => x.id === S.cuenta)?.nombre || ''} ${new Date().toISOString().slice(0, 10)}.xlsx`); },
+    chk: () => {
+      const o = camp(fila.dataset.fila), q = fila.dataset.k, s = o.seleccion?.[q] || {}, listo = b.getAttribute('aria-pressed') === 'true', n = s.fotos?.length || 0;
+      // Quitar la palomita de una ubicación con sus fotos completas la deja en revisión.
+      const p = guardaSel(o, q, { fotos: s.fotos, marca: listo ? (n >= o.porSitio ? 'revision' : '') : n >= o.porSitio ? '' : 'completa' }); cuerpo(); return p;
+    },
+    cEdita: () => Co.editaCampana(c), cDuplica: () => Co.duplicaCampana(c), cElimina: () => eliminaCampana(c),
+    cArchiva: async () => { const v = c.activo === false; await B.cambiar('campanas/' + c.id, [[['activo'], v]]); toast(v ? 'Campaña reactivada.' : 'Archivada: ya no aparece en Avance ni en Control.'); },
+    marcaTodas: () => { const l = [...document.querySelectorAll('#fDuplica [name=k]')], v = !l.every(x => x.checked); l.forEach(x => { x.checked = v; }); },
+    uNueva: () => Co.editaUbicacion(c), uEdita: () => Co.editaUbicacion(c, ubi), uQuita: () => quitaSitio(c, ubi),
+    uDuplica: async () => { const L = structuredClone(c.sitios), i = L.findIndex(s => s.k === ubi.k); L.splice(i + 1, 0, { ...structuredClone(ubi), k: claveLibre(c, ubi.k), ppt: ubi.ppt + ' (2)', pptEdit: true, mano: true }); await guardaSitios(c, L); vista(); toast('Ubicación duplicada. Cambia su nombre si hace falta.'); },
+    uAgrega: async () => { const d = S.base.porId.get(b.dataset.id); await guardaSitios(c, [...structuredClone(c.sitios), { k: claveLibre(c, 'b' + d.id), ...Pl.sitio(Object.fromEntries(['id', 'nom', 'dir', 'edo', 'cd', 'prov', 'px', 'fmt', 'lat', 'lng', 'per'].map(x => [x, ''])), { d, por: 'manual' }), mano: true }]); const t = S.qAgrega; vista(); S.qAgrega = t; toast(`Agregada: ${d.nom}`); },
     salir: () => B.salir(), fotosDemo: () => ocupa(b, async () => { const { gruposDemo } = await import('./demo.js'); await usarFuente(c, { tipo: 'demo', nombre: 'Fotos de ejemplo', grupos: gruposDemo() }); }),
     quitaPpt: () => { delete S.ppts[c.id]; pintaPpt(c); },
     soloAvisos: () => { S.filtro.av = !S.filtro.av; vista(); },
@@ -430,13 +496,19 @@ document.addEventListener('click', e => {
     ignora: () => confirma(c, [[g.dataset.g, '-']]),
     confClaras: () => confirma(c, asigna(c).pendientes.filter(p => p.clara).map(p => [p.g.key, p.sug[0].s.k])),
     recupera: () => { const L = asigna(c).ignorados; for (const x of L) delete c.equivalencias[x.key]; refrescaFotos(); return B.cambiar('campanas/' + c.id, L.map(x => [['equivalencias', x.key], undefined])); },
-    borraCamp: () => { if (!confirm(`¿Eliminar la campaña "${c.nombre}" con sus fotos elegidas? No se puede deshacer. Las fotos de Drive no se tocan.`)) return; location.hash = '#/'; return B.borrar('campanas/' + c.id).then(() => toast('Campaña eliminada.')); },
   }[b.dataset.a]; if (A) Promise.resolve().then(A).catch(falla);
 });
+function eliminaCampana(c) {
+  const n = Object.values(c.seleccion || {}).reduce((a, s) => a + (s.fotos?.length || 0), 0);
+  if (!confirm(`¿Eliminar la campaña "${c.nombre}" con ${ubis(c.sitios.length)}${n ? ` y ${plural(n, 'foto elegida', 'fotos elegidas')}` : ''}? No se puede deshacer. Las fotos de Drive no se tocan. Si solo quieres ocultarla, usa Archivar.`)) return;
+  if (actual() === c) location.hash = '#/campanas'; return B.borrar('campanas/' + c.id).then(() => toast('Campaña eliminada.'));
+}
 const montaTema = () => { const d = marcoVal?.contentDocument?.documentElement; if (d) { if (document.documentElement.dataset.theme) d.dataset.theme = 'dark'; else delete d.dataset.theme; } };
 document.addEventListener('change', e => {
   const t = e.target, c = actual(), k = t.closest('tr')?.dataset;
-  if (t.id === 'selCuenta') { S.cuenta = t.value; ls.set('cuenta', t.value); if (ruta().v === 'c' || ruta().v === 'validador') location.hash = '#/' + (ruta().v === 'c' ? '' : 'validador'); vista(); return; }
+  if (t.id === 'selCuenta') { S.cuenta = t.value; ls.set('cuenta', t.value); S.F = F0(); S.ultima = ''; if (ruta().v === 'c' || ruta().v === 'validador') location.hash = '#/' + (ruta().v === 'c' ? 'campanas' : 'validador'); vista(); return; }
+  if (t.id === 'selCamp') { location.hash = `#/c/${t.value}/${ruta().t}`; return; }
+  if (t.dataset.f && t.dataset.f !== 'q') { S.F[t.dataset.f] = t.value; S.max = 0; return cuerpo(); }
   if (t.id === 'selVal') { location.hash = '#/validador/' + t.value; return; }
   if (t.id === 'fEdo') { S.filtro.edo = t.value; const A = asigna(c); poner($('#sitios'), lista(c, A)); return observa(); }
   if (t.id === 'fBase' && t.files[0]) return void ocupa(t, () => subirBase(t.files[0]));
@@ -453,8 +525,10 @@ document.addEventListener('change', e => {
 });
 let tQ;
 document.addEventListener('input', e => {
-  const t = e.target; if (t.id !== 'q' && t.id !== 'qBase') return; clearTimeout(tQ);
+  const t = e.target; if (t.id !== 'q' && t.id !== 'qBase' && t.id !== 'qAgrega' && t.dataset.f !== 'q') return; clearTimeout(tQ);
   tQ = setTimeout(() => {
+    if (t.dataset.f) { S.F.q = t.value; S.max = 0; return cuerpo(); }
+    if (t.id === 'qAgrega') { S.qAgrega = t.value; return poner($('#resAgrega'), resAgrega(actual())); }
     if (t.id === 'qBase') { S.qBase = t.value; return poner($('#resBase'), resBase()); }
     S.filtro.q = t.value; const c = actual(); if (!c) return;
     if (ruta().t === 'fotos') { poner($('#sitios'), lista(c, asigna(c))); observa(); } else { const p = t.selectionStart; vista(); const n = $('#q'); n.focus(); n.setSelectionRange(p, p); }

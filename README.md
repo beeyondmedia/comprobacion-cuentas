@@ -9,9 +9,9 @@ App web para los testigos fotográficos de cada cuenta (empieza con Uber): cruza
 ## Uso
 
 1. **Base de soportes:** sube *Devices Full Data* (Excel). La comparten todas las cuentas; se reemplaza cuando haya una versión nueva. No se guardan precios ni alcances.
-2. **Campañas › Nueva campaña:** nombre y plan. Cada renglón se enlaza con la base por **ID**; si no trae, por **nombre** idéntico y, si no, por **coordenadas y medida**. Lo que no es claro queda "Sin enlazar" para escribir su ID.
+2. **Control › Nueva campaña:** nombre, periodo, fechas y plan. Si dejas las fechas vacías se toman del plan. Cada renglón se enlaza con la base por **ID**; si no trae, por **nombre** idéntico y, si no, por **coordenadas y medida**. Lo que no es claro queda "Sin enlazar" para escribir su ID. Sin plan, se agregan las ubicaciones desde la base.
 3. **Fotos:** pega el link de la carpeta de Drive (`Campaña / Estado / Ubicación / fotos`) o sube un ZIP. El ZIP puede traer esas mismas carpetas, o ser el de Media Nitro con su reporte (columnas *Dirección* y *FotoCódigos*). Las carpetas con nombre distinto al plan se confirman una vez.
-4. **Elegir:** clic en la foto; el número es el orden en la PPT. En *Plan y ubicaciones* se define cuántas fotos se piden.
+4. **Elegir:** clic en la foto; el número es el orden en la PPT. En *Editar campaña* se define cuántas fotos se piden.
 5. **Entrega:** PPT, Google Slides o ZIP de fotos renombradas. La calidad puede ser **Ligera** (fotos reducidas a 1600 px) o **Normal** (resolución original).
 
 ### Usar una PPT ya hecha
@@ -26,15 +26,22 @@ Al completar una diapositiva se rearma con el diseño estándar; si tenía texto
 
 **Nombre en la PPT:** el *Name* de la base. Si es solo un número (Vía Verde: `867`, `VV 656 Col Tipo B…`), va la dirección. Se puede corregir a mano por ubicación.
 
-**Medidas de arte:** columna *Resolution* más lo que diga *Description Device*. Si el comentario da una medida total, se usa esa; si pide varias (Tipo A / Tipo B, laterales y copetes), cada una es un arte. Se pueden corregir en *Plan y ubicaciones*.
+**Medidas de arte:** columna *Resolution* más lo que diga *Description Device*. Si el comentario da una medida total, se usa esa; si pide varias (Tipo A / Tipo B, laterales y copetes), cada una es un arte. Se pueden corregir en *Editar ubicaciones*.
 
-| Estado | Significa |
+## Menú
+
+- **Control:** *Avance* (porcentaje por campaña, media owner, estado y espacio), *Control* (una fila por ubicación, con palomita, comentario y exportación a Excel) y *Campañas* (editar, duplicar, eliminar, archivar y cambiar sus ubicaciones). Eliminar es solo para administradores.
+- **Comprobación:** elegir fotos, PPT y entrega.
+- **Validador de artes.**
+
+| Estatus | Significa |
 |---|---|
-| Sin foto | No hay fotos en su carpeta |
-| Por revisar | Hay fotos y ninguna elegida |
-| Incompleta | Elegidas menos de las que se piden |
-| Completa | Elegidas las que se piden, o marcada "Dar por completa" |
-| Regresar / No hay | Marcas a mano |
+| Pendiente | No hay fotos en su carpeta |
+| En revisión | Hay fotos y faltan por elegir |
+| Comprobado | Elegidas las que se piden, o marcado a mano |
+| Con observaciones | Marcado "Regresar" o "No hay" |
+
+La columna *PPT* dice Sí cuando las fotos actuales de la ubicación ya salieron en una PPT; si cambian después, vuelve a No.
 
 ## Instalación (una sola vez)
 
@@ -65,6 +72,7 @@ Sin compilación. `npm test` corre las pruebas (Node 22). Local: `python3 -m htt
 | `js/base.js` · `js/plan.js` · `js/fotos.js` | Base y medidas · plan y enlace · relación de fotos y estados |
 | `js/drive.js` · `js/ppt.js` · `js/xlsx.js` · `js/zip.js` | Drive y Slides · presentación · lectores |
 | `js/pptbase.js` | Actualiza una PPT ya hecha |
-| `js/main.js` | Pantallas |
+| `js/main.js` · `js/control.js` · `js/ui.js` | Pantallas · Avance, Control y Campañas · piezas comunes |
+| `js/xlsxout.js` | Exportar a Excel |
 | `js/backend-firebase.js` · `js/backend-demo.js` | Datos reales · demostración |
 | `validador/` | Validador de artes; recibe las medidas de la app |
