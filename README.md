@@ -12,7 +12,17 @@ App web para los testigos fotográficos de cada cuenta (empieza con Uber Eats): 
 2. **Campañas › Nueva campaña:** nombre y plan. Cada renglón se enlaza con la base por **ID**; si no trae, por **nombre** idéntico y, si no, por **coordenadas y medida**. Lo que no es claro queda "Sin enlazar" para escribir su ID.
 3. **Fotos:** pega el link de la carpeta de Drive (`Campaña / Estado / Ubicación / fotos`) o sube un ZIP. El ZIP puede traer esas mismas carpetas, o ser el de Media Nitro con su reporte (columnas *Dirección* y *FotoCódigos*). Las carpetas con nombre distinto al plan se confirman una vez.
 4. **Elegir:** clic en la foto; el número es el orden en la PPT. En *Plan y ubicaciones* se define cuántas fotos se piden.
-5. **Entrega:** PPT, Google Slides o ZIP de fotos renombradas.
+5. **Entrega:** PPT, Google Slides o ZIP de fotos renombradas. La calidad puede ser **Ligera** (fotos reducidas a 1600 px) o **Normal** (resolución original).
+
+### Usar una PPT ya hecha
+
+En *Entrega* se puede cargar una presentación `.pptx` (de la app, de PowerPoint o descargada de Google Slides; panorámica 16:9). La app reconoce cada ubicación por su nombre o dirección y entrega **una copia** actualizada:
+
+- agrega las ubicaciones que faltan, en el orden del plan;
+- completa las que no tienen fotos;
+- en las que ya tienen, agrega solo las fotos nuevas. Si las fotos no las puso la app, no puede saber si son las mismas: las deja igual hasta que elijas *Agregar* o *Cambiar*.
+
+Al completar una diapositiva se rearma con el diseño estándar; si tenía textos agregados a mano, esos no pasan. Las demás diapositivas no se tocan.
 
 **Nombre en la PPT:** el *Name* de la base. Si es solo un número (Vía Verde: `867`, `VV 656 Col Tipo B…`), va la dirección. Se puede corregir a mano por ubicación.
 
@@ -54,6 +64,7 @@ Sin compilación. `npm test` corre las pruebas (Node 22). Local: `python3 -m htt
 |---|---|
 | `js/base.js` · `js/plan.js` · `js/fotos.js` | Base y medidas · plan y enlace · relación de fotos y estados |
 | `js/drive.js` · `js/ppt.js` · `js/xlsx.js` · `js/zip.js` | Drive y Slides · presentación · lectores |
+| `js/pptbase.js` | Actualiza una PPT ya hecha |
 | `js/main.js` | Pantallas |
 | `js/backend-firebase.js` · `js/backend-demo.js` | Datos reales · demostración |
 | `validador/` | Validador de artes; recibe las medidas de la app |

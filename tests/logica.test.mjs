@@ -90,3 +90,18 @@ test('Excel: textos compartidos, en línea, entidades y celdas salteadas', async
 });
 test('base comprimida en partes', async () => { const p = partir(await comprimir(filas), 50); assert.ok(p.length > 1); assert.deepEqual(await descomprimir(p), JSON.parse(JSON.stringify(filas))); });
 test('plan para el validador', () => { const v = planValidador('X', sitios); assert.deepEqual(v.reqs.map(q => q.nombre).sort(), ['1536×576 px', '510×1300 px', '510×1550 px', '800×400 px']); });
+
+test('PPT ya hecha: reconoce ubicaciones y decide sin repetir fotos', async () => {
+  const { reconocer, decidir } = await import('../js/pptbase.js');
+  const S = [{ k: 'b1', ppt: 'Eje 5 Sur #920', nombre: 'Eje 5 Sur #920', dir: 'Calle Uno 1' }, { k: 'b2', ppt: 'Calle Dos 2', nombre: '867', dir: 'Calle Dos 2' }, { k: 'b3', ppt: 'Igual', nombre: 'Igual', dir: '' }, { k: 'b4', ppt: 'Igual', nombre: 'Igual', dir: '' }];
+  const d = (path, textos, fotos = [], x = {}) => ({ path, textos, fotos: fotos.map(nombre => ({ nombre })), otras: 0, ...x });
+  const p = { diaps: [d('a', ['TESTIGOS']), d('b', ['TESTIGOS', 'EJE 5 SUR # 920'], ['1.jpg']), d('c', ['2. Calle Dos 2'], []), d('e', ['Igual'], ['x']), d('f', ['Otra cosa'], ['y'])] };
+  const r = reconocer(p, S);
+  assert.deepEqual([...r.de].map(([k, l]) => [k, l.map(x => x.path)]), [['b1', ['b']], ['b2', ['c']], ['b3', []], ['b4', []]]);
+  assert.deepEqual(r.dudas.map(x => x.d.path), ['e', 'f']); assert.equal(r.dudas[0].sug.length, 2);
+  assert.deepEqual(reconocer(p, S, { e: 'b4', f: '-' }).dudas, []);
+  const e = (...n) => n.map(n => ({ id: n, n })), D = r.de.get('b1');
+  assert.equal(decidir([], e('1.jpg')).tipo, 'falta'); assert.equal(decidir(r.de.get('b2'), e('1.jpg')).modo, 'reemplazar'); assert.equal(decidir(r.de.get('b2'), []).modo, 'nada');
+  assert.equal(decidir(D, e('1.jpg')).tipo, 'igual'); assert.deepEqual(decidir(D, e('1.jpg', '2.jpg')).nuevas, e('2.jpg')); assert.equal(decidir(D, e('2.jpg')).modo, 'reemplazar');
+  assert.equal(decidir([d('z', [], [''])], e('2.jpg')).modo, 'nada'); assert.equal(decidir([d('z', [], [''])], e('2.jpg'), 'agregar').modo, 'agregar');
+});

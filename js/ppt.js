@@ -38,7 +38,7 @@ async function asset(name) {
 }
 
 // ---------------------------------------------------------------- fotos
-// "original": la foto va tal cual (mismos bytes, sin reducir ni recomprimir) si ya es 4:3 y no viene girada;
+// "normal": la foto va tal cual (mismos bytes, sin reducir ni recomprimir) si ya es 4:3 y no viene girada;
 // si no, se recorta al centro a 4:3 conservando su resolución (JPEG calidad 92).
 // "ligera": se recorta a 4:3 y se reduce a 1600 px de ancho (archivo mucho más pequeño).
 const MIME_EXT = { 'image/jpeg': 'jpeg', 'image/png': 'png' };
@@ -67,7 +67,7 @@ function jpegOrientation(b) {
 }
 
 // src: foto con blob() y, si viene de un ZIP, src: { zip, entry }. Devuelve { mime, raw: {zip, entry} } o { mime, blob }.
-async function preparePhoto(src, quality = 'original') {
+async function preparePhoto(src, quality = 'normal') {
   const blob = await src.blob();
   const head = new Uint8Array(await blob.slice(0, 131072).arrayBuffer());
   const mime = sniff(head);
@@ -75,15 +75,16 @@ async function preparePhoto(src, quality = 'original') {
   try {
     const orient = mime === 'image/jpeg' ? jpegOrientation(head) : 1;
     const is43 = Math.abs(bmp.width / bmp.height - 4 / 3) < 0.01;
-    if (quality === 'original' && mime && orient === 1 && is43) return src.src ? { mime, raw: src.src } : { mime, blob };
+    const rc = src.recorte || { l: 0, t: 0, r: 0, b: 0 };
+    if (quality === 'normal' && !src.recorte && mime && orient === 1 && is43) return src.src ? { mime, raw: src.src } : { mime, blob };
     const target = 4 / 3;
-    let sw = bmp.width, sh = bmp.height;
+    let sw = Math.round(bmp.width * (1 - rc.l - rc.r)), sh = Math.round(bmp.height * (1 - rc.t - rc.b)); const aw = sw, ah = sh;
     if (sw / sh > target) sw = Math.round(sh * target); else sh = Math.round(sw / target);
-    const sx = Math.round((bmp.width - sw) / 2), sy = Math.round((bmp.height - sh) / 2);
-    const w = quality === 'original' ? sw : Math.min(1600, sw), h = Math.round(w * 3 / 4);
+    const sx = Math.round(bmp.width * rc.l + (aw - sw) / 2), sy = Math.round(bmp.height * rc.t + (ah - sh) / 2);
+    const w = quality === 'normal' ? sw : Math.min(1600, sw), h = Math.round(w * 3 / 4);
     const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h;
     canvas.getContext('2d').drawImage(bmp, sx, sy, sw, sh, 0, 0, w, h);
-    const out = await new Promise(res => canvas.toBlob(res, 'image/jpeg', quality === 'original' ? 0.92 : 0.82));
+    const out = await new Promise(res => canvas.toBlob(res, 'image/jpeg', quality === 'normal' ? 0.92 : 0.82));
     return { mime: 'image/jpeg', blob: out };
   } finally { bmp.close?.(); }
 }
@@ -115,7 +116,7 @@ function marco(slide, s, titulo, A, verMapa) {
   slide.addText(titulo, { ...blanco, x: 0.62, y: E(420000), w: 2.58, h: E(930000), fontSize: titulo.length > 45 ? 13 : 16, align: 'center', valign: 'middle' });
   const url = mapa(s), link = url ? { url, tooltip: 'Abrir en Google Maps' } : null;
   slide.addImage({ data: A['pin.png'], x: E(248351), y: 2.67, w: E(246065), h: E(246065), ...(link ? { hyperlink: link } : {}) });
-  slide.addText(s.ppt, { ...blanco, x: E(566928), y: 2.0, w: 2.86, h: 1.61, fontSize: letra(s.ppt), align: 'left', valign: 'middle', objectName: 'BT-UBICACION' });
+  slide.addText(s.ppt, { ...blanco, x: E(566928), y: 2.0, w: 2.86, h: 1.61, fontSize: letra(s.ppt), align: 'left', valign: 'middle', objectName: 'BT-UBICACION|' + s.k });
   if (verMapa && link) slide.addText([{ text: 'Ver en Google Maps', options: { hyperlink: link, color: 'FFFFFF', underline: { style: 'sng', color: 'FFFFFF' } } }], { ...blanco, x: E(566928), y: 3.7, w: 2.6, h: 0.25, fontSize: 10, objectName: 'BT-MAPS' });
   slide.addText(estadoTexto(s.edo).toUpperCase(), { ...blanco, x: 0.24, y: 4.95, w: 2.9, h: 0.3, fontSize: 12, align: 'left', valign: 'middle', objectName: 'BT-ESTADO' });
   slide.addImage({ data: A['logo.png'], x: 9.8 - E(557601) / 2, y: 5.12 - E(124358) / 2, w: E(557601), h: E(124358), rotate: 270 });
@@ -136,20 +137,21 @@ export async function crearPpt(opts) {
   const n = Math.min(MAX_POR_DIAP, Math.max(1, opts.porDiap || 2)), slots = new Map(), photos = new Map();
   const cola = opts.items.flatMap(it => it.fotos.map(f => ({ f, s: it.s }))), listas = new Map(); let sig = 0, hechas = 0;
   // Prepara hasta 4 fotos por adelantado (con Drive, la descarga es lo que más tarda).
-  const preparar = i => { if (i < cola.length && !listas.has(i)) { const p = preparePhoto(cola[i].f, opts.calidad); p.catch(() => {}); listas.set(i, p); } return listas.get(i); };
-  let num = 0;
-  for (const { s, fotos } of opts.items) {
+  const preparar = i => { if (i < cola.length && !listas.has(i)) { const p = preparePhoto(cola[i].f, cola[i].f.tal ? 'normal' : opts.calidad); p.catch(() => {}); listas.set(i, p); } return listas.get(i); };
+  let num = 0; const porItem = [];   // diapositivas de cada ubicación
+  for (const { s, fotos, offset = 0 } of opts.items) {
+    const mias = []; porItem.push(mias);
     for (let a = 0; a < Math.max(1, fotos.length); a += n) {
       const parte = fotos.slice(a, a + n), hueco = opts.vacios && parte.length < n;
-      const slide = hueco ? pptx.addSlide({ masterName: 'BT_FOTOS_' + n }) : pptx.addSlide(); num++;
+      const slide = hueco ? pptx.addSlide({ masterName: 'BT_FOTOS_' + n }) : pptx.addSlide(); mias.push(++num);
       marco(slide, s, opts.titulo, A, opts.verMapa);
-      if (hueco) slots.set(num, { n, from: parte.length, base: safeName(`${s.n}. ${s.ppt}`), offset: a });
+      if (hueco) slots.set(num, { n, from: parte.length, base: safeName(`${s.n}. ${s.ppt}`), offset: offset + a });
       if (!fotos.length) pendiente(slide);
       const cajas = acomodo(hueco ? n : parte.length);
       for (const [i, f] of parte.entries()) {
         const j = sig++; for (let q = j; q < j + 4; q++) preparar(q);
         let prep; try { prep = await preparar(j); } catch (e) { throw new Error(`No pude leer la foto ${f.nombre} de ${s.ppt}: ${e.message}`); }
-        listas.delete(j); const k = 'BT' + (j + 1); photos.set(k, { ...prep, code: f.nombre });
+        listas.delete(j); const k = 'BT' + (j + 1); photos.set(k, { ...prep, code: f.previa ? '' : f.nombre });
         slide.addImage({ data: tiny(prep.mime), ...cajas[i], altText: k });
         opts.onProgress?.(++hechas, cola.length);
       }
@@ -157,7 +159,7 @@ export async function crearPpt(opts) {
   }
   if (!num) throw new Error('No hay ubicaciones para la presentación.');
   const blob = await finishDeck(await pptx.write({ outputType: 'arraybuffer' }), slots, photos);
-  return { blob: new Blob([blob], { type: PPTX_TYPE }), diapositivas: num };
+  return { blob: new Blob([blob], { type: PPTX_TYPE }), diapositivas: num, porItem };
 }
 export const PPTX_TYPE = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
 
@@ -177,6 +179,8 @@ export function descargar(blob, nombre) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nombre;
   document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }
+// Quita del índice del paquete las partes que no existen (PptxGenJS anuncia patrones de más).
+export const sinSobrantes = (ct, hay) => ct.replace(/<Override\b[^>]*PartName="\/([^"]+)"[^>]*>/g, (m, p) => hay.has(p) ? m : '');
 const xmlEsc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 // Termina el paquete: fotos reales en lugar de las imágenes mínimas, marcadores de imagen (tipo "pic")
@@ -245,6 +249,7 @@ async function finishDeck(buffer, slots, photos = new Map()) {
       }
       if (slot || changed.has(e.name)) { items.push(newEntry(e.name, xml)); continue; }
     }
+    if (e.name === '[Content_Types].xml') { items.push(newEntry(e.name, sinSobrantes(await text(e), new Set(byName.keys())))); continue; }
     items.push({ name: e.name, zip: g, entry: e });
   }
   items.sort((x, y) => (y.name === '[Content_Types].xml') - (x.name === '[Content_Types].xml'));

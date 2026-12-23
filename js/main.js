@@ -5,6 +5,7 @@ import * as Pl from './plan.js';
 import * as Ft from './fotos.js';
 import * as Dr from './drive.js';
 import * as Pp from './ppt.js';
+import * as Pb from './pptbase.js';
 import * as Lo from './local.js';
 import { readXlsx } from './xlsx.js';
 import { openZip } from './zip.js';
@@ -23,7 +24,7 @@ const ls = { get: k => { try { return localStorage.getItem('bc.' + k); } catch {
 let tT; function toast(m, mal) { const t = $('#toast'); t.textContent = m; t.hidden = false; t.classList.toggle('err', !!mal); clearTimeout(tT); tT = setTimeout(() => t.hidden = true, mal ? 9000 : 3500); }
 const falla = e => { if (/popup-closed|cancelled-popup/.test(e?.code || '')) return; console.error(e); toast(e?.code === 'permission-denied' ? 'Tu rol no permite hacer este cambio.' : e?.code === 'auth/popup-blocked' ? 'El navegador bloqueó la ventana de Google. Permite ventanas emergentes para esta página.' : e?.code === 'auth/user-mismatch' ? 'Elige la misma cuenta con la que entraste.' : e?.message || String(e), true); };
 
-const S = { user: null, yo: null, cuentas: [], camps: [], usuarios: [], cuenta: ls.get('cuenta') || '', base: null, meta: undefined, fuentes: {}, filtro: { edo: '', est: '', q: '' }, ocupado: '' };
+const S = { user: null, yo: null, cuentas: [], camps: [], usuarios: [], cuenta: ls.get('cuenta') || '', base: null, meta: undefined, fuentes: {}, ppts: {}, ent: { edo: '', sinFoto: true, verMapa: false }, filtro: { edo: '', est: '', q: '' }, ocupado: '' };
 const LOGO = h`<svg class="logo" viewBox="0 0 210 58" role="img" aria-label="Beeyond"><path d="M3 38v15h14" fill="none" stroke="currentColor" stroke-width="5"/><text x="20" y="44" font-family="Rubik,Arial,sans-serif" font-weight="600" font-size="44" textLength="166" lengthAdjust="spacingAndGlyphs" fill="currentColor">Beeyond</text><path d="M193 5h14v15" fill="none" stroke="currentColor" stroke-width="5"/></svg>`;
 const editor = () => ['editor', 'admin'].includes(S.yo?.rol), admin = () => S.yo?.rol === 'admin';
 const camp = id => S.camps.find(c => c.id === id);
@@ -95,7 +96,7 @@ function vista() {
   S.pintada = location.hash; $('#val').hidden = r.v !== 'validador';
   poner(el, V(r)); observa(); if (r.v === 'validador') montaValidador();
 }
-window.addEventListener('hashchange', () => { if (!S.yo) return; lateral(); vista(); scrollTo(0, 0); });
+window.addEventListener('hashchange', () => { if (!S.yo) return; if (ruta().id !== S.entDe) { S.entDe = ruta().id; S.ent.edo = ''; } lateral(); vista(); scrollTo(0, 0); });
 
 // ---------------------------------------------------------------- campañas
 const barra = a => h`<div class="bar" title="${a.pct}% completas"><span class="s-ok" style="width:${a.t.Completa / (a.total || 1) * 100}%"></span><span class="s-inc" style="width:${(a.t.Incompleta + a.t['Por revisar']) / (a.total || 1) * 100}%"></span><span class="s-obs" style="width:${a.t.Regresar / (a.total || 1) * 100}%"></span></div>`;
@@ -287,19 +288,38 @@ function itemsDe(c, sinFoto, edo) {
 }
 function tEntrega(c) {
   const f = S.fuentes[c.id], n = Object.values(c.seleccion || {}).reduce((a, s) => a + (s.fotos?.length || 0), 0), con = c.sitios.filter(s => c.seleccion?.[s.k]?.fotos?.length).length, edos = [...new Set(c.sitios.map(s => Bs.estadoTexto(s.edo)))].filter(Boolean).sort();
-  const cal = ls.get('calidad') || 'ligera', d = c.porDiap || 2;
+  const cal = ls.get('calidad') === 'ligera' ? 'ligera' : ls.get('calidad') ? 'normal' : 'ligera', o = S.ent, d = c.porDiap || 2;
   return h`${!f && n > 0 && h`<div class="msg warn" style="margin-bottom:12px">Las fotos elegidas están guardadas, pero para armar la entrega hay que volver a cargarlas en <a href="#/c/${c.id}/fotos">Fotos</a>.</div>`}
   <div class="pasos"><form class="panel" id="fEntrega"><h3>Presentación</h3><p>${plural(n, 'foto elegida', 'fotos elegidas')} en ${con} de ${plural(c.sitios.length, 'ubicación', 'ubicaciones')}.</p>
     <label class="field"><span>Título</span><input type="text" name="titulo" value="${c.titulo}" required></label>
     <div class="grid2f"><label class="field"><span>Fotos por diapositiva</span><select name="porDiap">${[1, 2, 3, 4, 5, 6].map(x => h`<option ${x === d ? 'selected' : ''}>${x}</option>`)}</select></label>
-    <label class="field"><span>Estado</span><select name="edo"><option value="">Todos</option>${edos.map(e => h`<option>${e}</option>`)}</select></label></div>
-    <label class="field"><span>Calidad de las fotos</span><select name="calidad"><option value="ligera" ${cal === 'ligera' ? 'selected' : ''}>Ligera (recomendada para Slides)</option><option value="original" ${cal === 'original' ? 'selected' : ''}>Original (archivo mucho más pesado)</option></select></label>
-    <label style="display:block;margin-bottom:8px"><input type="checkbox" name="sinFoto" checked> Incluir ubicaciones sin foto, con espacios vacíos</label>
-    <label style="display:block;margin-bottom:12px"><input type="checkbox" name="verMapa"> Mostrar el link "Ver en Google Maps"</label>
-    <div class="row"><button class="btn primary" name="acc" value="ppt">Descargar PPT</button>${!DEMO && h`<button class="btn" name="acc" value="slides">Crear en Google Slides</button>`}<button class="btn" name="acc" value="zip">Descargar fotos renombradas</button></div>
+    <label class="field"><span>Estado</span><select name="edo"><option value="">Todos</option>${edos.map(e => h`<option ${e === o.edo ? 'selected' : ''}>${e}</option>`)}</select></label></div>
+    <fieldset class="calidad"><legend>Calidad de las fotos</legend>
+      <label><input type="radio" name="calidad" value="ligera" ${cal === 'ligera' ? 'checked' : ''}> <b>Ligera</b><span>Fotos reducidas. Recomendada para Google Slides y para enviar por correo.</span></label>
+      <label><input type="radio" name="calidad" value="normal" ${cal === 'normal' ? 'checked' : ''}> <b>Normal</b><span>Fotos con su resolución original. El archivo pesa mucho más.</span></label></fieldset>
+    <label style="display:block;margin-bottom:8px"><input type="checkbox" name="sinFoto" ${o.sinFoto ? 'checked' : ''}> Incluir ubicaciones sin foto, con espacios vacíos</label>
+    <label style="display:block;margin-bottom:12px"><input type="checkbox" name="verMapa" ${o.verMapa ? 'checked' : ''}> Mostrar el link "Ver en Google Maps"</label>
+    <div class="row"><button class="btn primary" name="acc" value="ppt" id="bPpt">${S.ppts[c.id] ? 'Descargar PPT actualizada' : 'Descargar PPT'}</button>${!DEMO && h`<button class="btn" name="acc" value="slides">Crear en Google Slides</button>`}<button class="btn" name="acc" value="zip">Descargar fotos renombradas</button></div>
     <div id="prog" class="note" role="status" style="margin-top:10px"></div><div class="prog" id="bar" hidden><i></i></div></form>
-  <div class="panel"><h3>Así queda cada ubicación</h3><div id="dia">${diapositiva(c, d)}</div><p class="note" style="margin-top:10px">Si una ubicación tiene más fotos, continúa en la diapositiva siguiente.</p></div></div>`;
+  <div class="panel"><h3>Así queda cada ubicación</h3><div id="dia">${diapositiva(c, d)}</div><p class="note" style="margin-top:10px">Si una ubicación tiene más fotos, continúa en la diapositiva siguiente.</p></div></div>
+  <div class="panel" id="pptBase" style="margin-top:14px">${panelPpt(c)}</div>`;
 }
+// PPT ya hecha: qué cambiará, qué hay que decidir y qué diapositivas no se reconocieron.
+const itemsPpt = c => c.sitios.filter(s => !S.ent.edo || Bs.estadoTexto(s.edo) === S.ent.edo).map(s => ({ s, elegidas: c.seleccion?.[s.k]?.fotos || [] }));
+function panelPpt(c) {
+  const P = S.ppts[c.id];
+  if (!P) return h`<h3>Usar una PPT ya hecha <span class="note">(opcional)</span></h3><p>La app le agrega las ubicaciones que falten, completa las pendientes y suma las fotos nuevas. Lo demás queda igual y tu archivo original no se modifica: descargas una copia. Si la tienes en Google Slides, primero descárgala como PowerPoint (.pptx).</p><label class="field"><span>Presentación (.pptx)</span><input type="file" id="fPpt" accept=".pptx"></label>`;
+  const { de, dudas } = Pb.reconocer(P.base, c.sitios, P.manual), Q = itemsPpt(c).map(x => ({ ...x, q: Pb.decidir(de.get(x.s.k), x.elegidas, P.modos[x.s.k]), D: de.get(x.s.k) }));
+  const falta = Q.filter(x => x.q.tipo === 'falta' && (x.elegidas.length || S.ent.sinFoto)).length, pend = Q.filter(x => x.q.tipo === 'pendiente' && x.elegidas.length).length, F = Q.filter(x => x.q.tipo === 'fotos'), toca = F.filter(x => x.q.modo === 'reemplazar' || (x.q.modo === 'agregar' && x.q.nuevas.length)).length;
+  const ops = [...c.sitios].sort((a, b) => a.ppt.localeCompare(b.ppt, 'es')), num = D => (D.length > 1 ? 'Diapositivas ' : 'Diapositiva ') + D.map(d => d.i).join(', ');
+  return h`<div class="row" style="align-items:center"><h3 style="margin:0;flex:1">PPT ya hecha: ${P.base.nombre}</h3><button type="button" class="btn" data-a="quitaPpt">Quitar y hacer una nueva</button></div>
+    <p style="margin-top:6px">${plural(P.base.diaps.length, 'diapositiva')}; reconocí ${[...de.values()].filter(l => l.length).length} de ${plural(c.sitios.length, 'ubicación', 'ubicaciones')} del plan.</p>
+    <div class="chips resumen"><span class="pill p-ok">${plural(falta, 'ubicación por agregar', 'ubicaciones por agregar')}</span><span class="pill p-ok">${plural(pend, 'pendiente por completar', 'pendientes por completar')}</span><span class="pill p-ok">${plural(toca, 'ubicación con cambio de fotos', 'ubicaciones con cambio de fotos')}</span></div>
+    ${dudas.length > 0 && h`<h4>${plural(dudas.length, 'diapositiva')} sin reconocer</h4><p>Si alguna es de una ubicación del plan, indícalo para que no se repita. Si no, se queda como está.</p>${dudas.map(({ d, sug }) => h`<div class="pend"><div><b>Diapositiva ${d.i}</b><span class="sub">${d.textos.filter(t => Bs.norm(t) !== Bs.norm(c.titulo)).slice(0, 2).join(' · ').slice(0, 140) || 'Sin texto'} · ${plural(d.fotos.length + d.otras, 'foto')}</span></div><select data-dia="${d.path}" class="${sug.length ? 'cl' : ''}" aria-label="Ubicación de la diapositiva ${d.i}"><option value="">Dejar como está</option>${sug.length > 0 && h`<optgroup label="Se parece a">${sug.map(s => h`<option value="${s.k}">${s.n}. ${s.ppt}</option>`)}</optgroup>`}<optgroup label="Todas">${ops.map(s => h`<option value="${s.k}">${s.n}. ${s.ppt}</option>`)}</optgroup></select><span></span></div>`)}`}
+    ${F.length > 0 && h`<h4>Ubicaciones que ya tienen fotos en la PPT</h4>${F.map(({ s, q, D, elegidas }) => h`<div class="pend"><div><b>${s.n}. ${s.ppt}</b><span class="sub">${num(D)} · ${plural(q.enPpt, 'foto')} en la PPT, ${plural(elegidas.length, 'elegida')} en la app</span>${q.sinNombre > 0 && h`<span class="aviso">No puedo saber si las fotos de la PPT son las mismas que elegiste.</span>`}${q.sobran > 0 && h`<span class="aviso">${plural(q.sobran, 'foto de la PPT ya no está elegida', 'fotos de la PPT ya no están elegidas')}.</span>`}</div>
+      <select data-modo="${s.k}" aria-label="Qué hacer con ${s.ppt}"><option value="nada" ${q.modo === 'nada' ? 'selected' : ''}>Dejar como está</option>${q.nuevas.length > 0 && h`<option value="agregar" ${q.modo === 'agregar' ? 'selected' : ''}>Agregar ${plural(q.nuevas.length, 'foto')} a las que ya tiene</option>`}<option value="reemplazar" ${q.modo === 'reemplazar' ? 'selected' : ''}>Cambiar por ${elegidas.length === 1 ? 'la elegida' : `las ${elegidas.length} elegidas`}</option></select><span></span></div>`)}`}`;
+}
+const pintaPpt = c => { poner($('#pptBase'), panelPpt(c)); const b = $('#bPpt'); if (b) b.textContent = S.ppts[c.id] ? 'Descargar PPT actualizada' : 'Descargar PPT'; };
 function diapositiva(c, d) {
   const { items } = itemsDe(c, true), it = items.find(x => x.fotos.length) || items[0]; if (!it) return '';
   const L = Pp.acomodo(it.fotos.length ? Math.min(d, d) : d);
@@ -308,17 +328,20 @@ function diapositiva(c, d) {
 async function entrega(c, fd, acc) {
   const o = Object.fromEntries(fd), titulo = Bs.limpio(o.titulo), porDiap = +o.porDiap; ls.set('calidad', o.calidad);
   const token = acc === 'slides' ? B.tokenDrive() || await B.conectarDrive() : null;   // antes que nada: la ventana de Google exige el clic
-  const { items, perdidas } = itemsDe(c, acc !== 'zip' && !!o.sinFoto, o.edo);
-  if (perdidas) throw new Error(`${plural(perdidas, 'foto elegida no está', 'fotos elegidas no están')} entre las fotos cargadas. Vuelve a cargarlas en Fotos o cámbialas antes de entregar.`);
+  const { items, perdidas } = itemsDe(c, acc !== 'zip' && !!o.sinFoto, o.edo), P = acc !== 'zip' && S.ppts[c.id];
+  if (perdidas && !P) throw new Error(`${plural(perdidas, 'foto elegida no está', 'fotos elegidas no están')} entre las fotos cargadas. Vuelve a cargarlas en Fotos o cámbialas antes de entregar.`);
   if (editor() && (titulo !== c.titulo || porDiap !== c.porDiap)) await B.cambiar('campanas/' + c.id, [[['titulo'], titulo], [['porDiap'], porDiap]]);
   const pr = $('#prog'), bar = $('#bar'), av = (a, b) => { pr.textContent = `Preparando fotos: ${a} de ${b}`; bar.hidden = false; bar.firstElementChild.style.width = a / b * 100 + '%'; };
   const nombre = Pp.safeName([c.nombre, o.edo].filter(Boolean).join(' - '));
   pr.textContent = 'Preparando…';
   try {
     if (acc === 'zip') { const z = await Pp.zipRenombrado(items, av); Pp.descargar(z, `Fotos ${nombre}.zip`); pr.textContent = `Listo: ZIP de ${Math.max(1, Math.round(z.size / 1048576))} MB.`; return; }
-    const r = await Pp.crearPpt({ titulo, items, porDiap, calidad: o.calidad, vacios: !!o.sinFoto, verMapa: !!o.verMapa, onProgress: av }), mb = Math.max(1, Math.round(r.blob.size / 1048576));
+    const comun = { titulo, porDiap, calidad: o.calidad, vacios: !!o.sinFoto, verMapa: !!o.verMapa, onProgress: av }, A = asigna(c);
+    // Con una PPT ya hecha solo hacen falta las fotos que se van a poner, no todas las elegidas.
+    const foto = (s, e) => { const f = (A?.fotos.get(s.k) || []).find(y => y.id === e.id); if (!f) throw new Error(`Falta cargar la foto ${e.n} de ${s.ppt}. Vuelve a cargar las fotos en la pestaña Fotos.`); return f; };
+    const r = P ? await Pb.actualizarPpt({ ...comun, base: P.base, manual: P.manual, modos: P.modos, sitios: c.sitios, items: itemsPpt(c), foto }) : await Pp.crearPpt({ ...comun, items }), mb = Math.max(1, Math.round(r.blob.size / 1048576));
     if (acc === 'slides') { pr.textContent = `Subiendo ${mb} MB a Google Slides…`; const j = await Dr.crearSlides(r.blob, `Testigos ${nombre}`, token); poner(pr, h`Listo: <a href="${j.webViewLink}" target="_blank" rel="noopener">abrir la presentación en Google Slides</a>. Quedó en tu Mi unidad.`); return; }
-    Pp.descargar(r.blob, `Testigos ${nombre}.pptx`); pr.textContent = `Listo: ${plural(r.diapositivas, 'diapositiva')}, ${mb} MB.${r.blob.size > Dr.MAX_SLIDES ? ' Pasa de 100 MB: Google Slides no la podrá convertir. Usa calidad Ligera o descarga por estado.' : ''}`;
+    Pp.descargar(r.blob, `Testigos ${nombre}.pptx`); pr.textContent = `Listo: ${plural(r.diapositivas, 'diapositiva')}, ${mb} MB.${P ? ` Agregué ${plural(r.agregadas, 'ubicación', 'ubicaciones')}, completé ${plural(r.completadas, 'pendiente')} y cambié fotos en ${plural(r.conFotos, 'ubicación', 'ubicaciones')}.` : ''}${r.blob.size > Dr.MAX_SLIDES ? ' Pasa de 100 MB: Google Slides no la podrá convertir. Usa calidad Ligera o descarga por estado.' : ''}`;
   } catch (e) { pr.textContent = ''; throw e; } finally { bar.hidden = true; }
 }
 
@@ -400,6 +423,7 @@ document.addEventListener('click', e => {
   const A = {
     tema: () => { const o = document.documentElement.dataset, t = o.theme !== 'dark'; if (t) o.theme = 'dark'; else delete o.theme; try { localStorage.setItem('bym-tema', t ? 'dark' : 'light'); } catch { /* */ } montaTema(); },
     salir: () => B.salir(), fotosDemo: () => ocupa(b, async () => { const { gruposDemo } = await import('./demo.js'); await usarFuente(c, { tipo: 'demo', nombre: 'Fotos de ejemplo', grupos: gruposDemo() }); }),
+    quitaPpt: () => { delete S.ppts[c.id]; pintaPpt(c); },
     soloAvisos: () => { S.filtro.av = !S.filtro.av; vista(); },
     todas: () => { const F = asigna(c).fotos.get(k), s = c.seleccion?.[k] || {}; return guardaSel(c, k, s.fotos?.length ? { marca: s.marca === 'completa' ? '' : s.marca } : { fotos: F.map(f => ({ id: f.id, n: f.nombre })), marca: s.marca === 'nohay' ? '' : s.marca }); },
     confirma: () => { const v = $('select', g).value; if (!v) return toast('Elige primero la ubicación.', true); return confirma(c, [[g.dataset.g, v]]); },
@@ -417,6 +441,11 @@ document.addEventListener('change', e => {
   if (t.id === 'fEdo') { S.filtro.edo = t.value; const A = asigna(c); poner($('#sitios'), lista(c, A)); return observa(); }
   if (t.id === 'fBase' && t.files[0]) return void ocupa(t, () => subirBase(t.files[0]));
   if (t.id === 'planNuevo' && t.files[0]) return void ocupa(t, () => planNuevo(c, t.files[0]).finally(() => { t.value = ''; }));
+  if (t.id === 'fPpt' && t.files[0]) return void ocupa(t, async () => { S.ppts[c.id] = { base: await Pb.leerPpt(t.files[0]), manual: {}, modos: {} }; pintaPpt(c); });
+  if (t.dataset.dia) { S.ppts[c.id].manual[t.dataset.dia] = t.value; return pintaPpt(c); }
+  if (t.dataset.modo) { S.ppts[c.id].modos[t.dataset.modo] = t.value; return pintaPpt(c); }
+  if (t.form?.id === 'fEntrega' && t.name in S.ent) { S.ent[t.name] = t.type === 'checkbox' ? t.checked : t.value; return pintaPpt(c); }
+  if (t.name === 'calidad') return ls.set('calidad', t.value);
   if (t.name === 'porDiap' && t.form?.id === 'fEntrega') { poner($('#dia'), diapositiva(c, +t.value)); return observa(); }
   if (k?.k && t.dataset.c) return void editaSitio(c, k.k, t.dataset.c, t.value).catch(x => { falla(x); vista(); });
   if (k?.cta) return void B.cambiar('cuentas/' + k.cta, [[[t.dataset.c], Bs.limpio(t.value)]]).then(() => toast('Guardado.')).catch(falla);
