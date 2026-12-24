@@ -258,7 +258,7 @@ details ul{margin:4px 0 0;padding-left:16px;font-size:.8rem;color:var(--muted)}
     <div class="results" id="results"></div>
 
     <div class="panel" id="entregas" hidden>
-      <div class="row"><div><div class="eyebrow">Paso 3</div><h2>Entregas por proveedor</h2></div><div class="spacer"></div>
+      <div class="row"><div><div class="eyebrow">Paso 4</div><h2>Entregas por proveedor</h2></div><div class="spacer"></div>
         <label class="row outfmt" style="gap:6px;font-size:.88rem">Entregar en <select class="outFmt"><option value="auto">Lo que pida el plan</option><option value="JPG">JPG</option><option value="MP4">MP4</option></select></label>
         <button type="button" id="genAll" hidden></button>
         <button type="button" class="primary" id="zipAll" hidden>Descargar todos en una carpeta</button>
@@ -1619,7 +1619,7 @@ $("#cGo").onclick = () => {
     q = { id, custom: true, tipo: "digital", proveedor: "Medida a pedido", nombre: `${W}×${H} px · ${fmt}${fmt === "MP4" ? " · " + dur + " s" : ""}`, ancho: W, alto: H, formatos: fmt, duracionSeg: fmt === "MP4" ? dur : "", tolerancia: 1 };
     S.custom.push(q); renderGlobal();
   }
-  if (!genSources(q).length) { msg(S.files.length ? "Los artes que subiste no se pueden usar (se necesita JPG, PNG, WEBP, GIF o video). Sube el arte en el Paso 3." : "Primero sube el arte en el Paso 2 (arrastra el archivo o usa “Elegir archivos”)."); return; }
+  if (!genSources(q).length) { msg(S.files.length ? "Los artes que subiste no se pueden usar (se necesita JPG, PNG, WEBP, GIF o video). Sube el arte en el Paso 3." : "Primero sube el arte en el Paso 3 (arrastra el archivo o usa “Elegir archivos”)."); return; }
   msg("");
   openGen(q).then(() => { GEN.fmt = fmt; $("#genFmt").value = fmt; $("#genEyebrow").textContent = "Medida a pedido"; });
 };
