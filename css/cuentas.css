@@ -59,3 +59,4 @@ td input[type=text]{width:100%;min-width:190px}td.med input{min-width:170px;font
 @media(max-width:860px){.side .modulos .navgroup{flex-direction:column}.side .modulos .navgroup>span{display:block}}
 
 .leido{margin-top:12px;padding:12px 14px;border:1px solid var(--line);border-left:4px solid var(--ok,#1f8a4c);border-radius:8px;background:var(--panel,var(--surface));font-size:13px;line-height:1.55}.leido.falta{border-left-color:var(--warn);background:var(--warn-soft)}
+td.nf{white-space:nowrap;cursor:default}td.nf input{width:58px;padding:5px 6px;text-align:center}

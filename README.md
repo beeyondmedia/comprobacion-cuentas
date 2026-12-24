@@ -41,6 +41,8 @@ Al completar una diapositiva se rearma con el diseño estándar; si tenía texto
 | Comprobado | Elegidas las que se piden, o marcado a mano |
 | Con observaciones | Marcado "Regresar" o "No hay" |
 
+El número de *Fotos* se puede editar: son las elegidas en la app más las que se agregaron por fuera, y cuenta para el estatus.
+
 La columna *PPT* dice Sí cuando las fotos actuales de la ubicación ya salieron en una PPT; si cambian después, vuelve a No.
 
 ## Instalación (una sola vez)

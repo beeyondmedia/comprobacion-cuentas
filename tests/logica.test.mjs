@@ -162,3 +162,9 @@ test('fotos sueltas: se separan por el nombre del archivo', async () => {
   r = ver([G(['CDMX', 'Reforma 222'], ['Reforma 22_1.jpg', 'IMG_1.jpg']), G(['CDMX', 'Zapata'], ['IMG_1.jpg', 'foto 2.jpg']), G(['Entrega 1'], ['Reforma 22_1.jpg', 'Reforma 222_1.jpg'])]);
   assert.deepEqual([r.n.a, r.n.b, r.p], [3, 1, ['Zapata:2']]);   // la carpeta de un sitio manda sobre el nombre del archivo
 });
+
+test('fotos agregadas a mano cuentan para el estatus', async () => {
+  const { estadoSitio, numFotos } = await import('../js/fotos.js'), f = [{ id: 1 }];
+  assert.equal(numFotos({ fotos: f, extra: 3 }), 4); assert.equal(numFotos(null), 0);
+  assert.deepEqual([{ fotos: f }, { fotos: f, extra: 1 }, { extra: 2 }, { extra: 1 }, { extra: 0 }, { extra: 5, marca: 'regresar' }].map(s => estadoSitio(s, 0, 2)), ['Incompleta', 'Completa', 'Completa', 'Incompleta', 'Sin foto', 'Regresar']);
+});

@@ -104,10 +104,12 @@ export function asignar(sitios, grupos, equivalencias = {}) {
 export const ESTADOS = ['Sin foto', 'Por revisar', 'Incompleta', 'Completa', 'Regresar', 'No hay'];
 // Los cuatro estatus que se muestran en Avance, Control y Fotos.
 export const ESTATUS = { Completa: 'Comprobado', 'Por revisar': 'En revisión', Incompleta: 'En revisión', Regresar: 'Con observaciones', 'No hay': 'Con observaciones', 'Sin foto': 'Pendiente' };
+// Fotos de una ubicación: las elegidas en la app más las que se agregaron por fuera (sel.extra, se escribe en Control).
+export const numFotos = sel => (sel?.fotos?.length || 0) + (sel?.extra || 0);
 export function estadoSitio(sel, nFotos, meta) {
   if (sel?.marca === 'nohay') return 'No hay';
   if (sel?.marca === 'regresar') return 'Regresar';
-  const n = sel?.fotos?.length || 0;
+  const n = numFotos(sel);
   if (sel?.marca === 'revision') return n ? 'Incompleta' : 'Por revisar';
   if (sel?.marca === 'completa' || (n && n >= meta)) return 'Completa';
   return n ? 'Incompleta' : nFotos ? 'Por revisar' : 'Sin foto';

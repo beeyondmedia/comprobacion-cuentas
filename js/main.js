@@ -82,11 +82,17 @@ function lateral() {
     <div class="me"><div><b>${S.user.nombre}</b><div class="note">${{ admin: 'Administrador', editor: 'Editor', consulta: 'Consulta' }[S.yo.rol]}${!DEMO && ' · ' + S.user.email}</div></div><div class="row2"><button class="btn small" data-a="tema">${oscuro ? 'Modo claro' : 'Modo oscuro'}</button>${!DEMO && h`<button class="btn small" data-a="salir">Salir</button>`}</div></div>`);
 }
 // Un cambio que llega de otra persona no debe borrar lo que se está escribiendo ni mover la pantalla.
+// Pinta sin perder el campo de Control en el que está el cursor.
+function conFoco(pinta) {
+  const x = document.activeElement, r = x?.closest?.('tr[data-fila]'); pinta(); if (!r || x.isConnected) return;
+  const y = document.querySelector(`tr[data-fila="${CSS.escape(r.dataset.fila)}"][data-k="${CSS.escape(r.dataset.k)}"] ${x.dataset.nf != null ? '[data-nf]' : '.chk'}`); y?.focus({ preventScroll: true }); y?.select?.();
+}
 function vistaSiCambia() {
+  if (S.espera) { S.sucia = true; return; }
   const a = document.activeElement; if (a && $('#vista')?.contains(a) && /INPUT|SELECT|TEXTAREA/.test(a.tagName) && a.type !== 'checkbox') { S.sucia = true; return; }
   if (S.ocupado) { S.sucia = true; return; }
   const r = ruta(); if (r.v === 'c' && r.t === 'fotos' && S.pintada === location.hash && camp(r.id) && S.fuentes[r.id]) return refrescaFotos();
-  vista();
+  conFoco(vista);
 }
 document.addEventListener('focusout', () => setTimeout(() => { if (S.sucia) { S.sucia = false; vistaSiCambia(); } }, 150));
 
@@ -232,8 +238,8 @@ function tarjeta(c, A, s) {
   const faltan = (sel.fotos || []).filter(f => !F.some(x => x.id === f.id)).length, otros = G.reduce((a, g) => a + g.otros, 0), com = G.flatMap(g => g.comentarios || []);
   return h`<section class="sitio" data-k="${s.k}"><header><div><h3>${s.n}. ${s.ppt}</h3><span class="sub">${[Bs.estadoTexto(s.edo), s.prov, s.ppt !== s.nombre ? 'Base: ' + s.nombre : ''].filter(Boolean).join(' · ')}${G.filter(g => g.url).map(g => h` · <a href="${g.url}" target="_blank" rel="noopener">Carpeta</a>`)}</span>
       ${sel.com && h`<span class="aviso">Comentario: ${sel.com}</span>`}${com.map(t => h`<span class="aviso">Reporte: ${t}</span>`)}${faltan > 0 && h`<span class="aviso">${plural(faltan, 'foto elegida ya no está', 'fotos elegidas ya no están')} en las fotos cargadas.</span>`}${otros > 0 && h`<span class="aviso">${plural(otros, 'archivo')} en formato que no se puede usar (HEIC, video…).</span>`}</div>
-    <div class="acc">${Co.pill(e)}<span class="note">${ids.length} de ${c.porSitio}</span>
-      ${E && F.length > 0 && h`<button class="btn small" data-a="todas">${ids.length ? 'Quitar todas' : 'Elegir todas'}</button>`}${E && ids.length > 0 && ids.length < c.porSitio && sel.marca !== 'completa' && h`<button class="btn small" data-m="completa">Dar por comprobada</button>`}
+    <div class="acc">${Co.pill(e)}<span class="note">${Ft.numFotos(sel)} de ${c.porSitio}${sel.extra > 0 ? ` (${sel.extra} a mano)` : ''}</span>
+      ${E && F.length > 0 && h`<button class="btn small" data-a="todas">${ids.length ? 'Quitar todas' : 'Elegir todas'}</button>`}${E && Ft.numFotos(sel) > 0 && Ft.numFotos(sel) < c.porSitio && sel.marca !== 'completa' && h`<button class="btn small" data-m="completa">Dar por comprobada</button>`}
       ${E && h`<button class="btn small" data-m="regresar" aria-pressed="${sel.marca === 'regresar'}">${sel.marca === 'regresar' ? 'Quitar "Regresar"' : 'Regresar'}</button>`}${E && !ids.length && h`<button class="btn small" data-m="nohay" aria-pressed="${sel.marca === 'nohay'}">${sel.marca === 'nohay' ? 'Quitar "No hay"' : 'No hay'}</button>`}</div></header>
     ${F.length > 0 && h`<div class="fotos">${F.map((f, i) => { const n = ids.indexOf(f.id) + 1; return h`<div class="foto" data-f="${f.id}"><img alt="${f.nombre}" data-min="${f.id}"><button class="ele" aria-pressed="${n > 0}" aria-label="Elegir ${f.nombre}" ${!E ? 'disabled' : ''}></button><span class="num">${n || ''}</span><button class="ver" data-v="${i}">Ver</button></div>`; })}</div>`}</section>`;
 }
@@ -267,9 +273,17 @@ async function mini(img) {
   if (f.thumb && !minis.has(id)) { img.referrerPolicy = 'no-referrer'; img.onerror = plan2; img.src = f.thumb.replace(/=s\d+$/, '=s480'); } else plan2();
 }
 async function guardaSel(c, k, sel) {
-  const com = sel.com ?? c.seleccion?.[k]?.com ?? '', v = sel.fotos?.length || sel.marca || com ? { fotos: sel.fotos || [], marca: sel.marca || '', com, por: S.user.email, en: new Date().toISOString() } : undefined;
+  const a = c.seleccion?.[k] || {}, com = sel.com ?? a.com ?? '', extra = sel.extra ?? a.extra ?? 0, en = new Date().toISOString(), ids = f => (f || []).map(x => x.id).join();
+  // enF: última vez que cambiaron las fotos elegidas (una marca, un comentario o el número no cambian lo que salió en la PPT).
+  const v = sel.fotos?.length || sel.marca || com || extra ? { fotos: sel.fotos || [], marca: sel.marca || '', com, extra, por: S.user.email, en, enF: ids(sel.fotos) === ids(a.fotos) ? a.enF || a.en || en : en } : undefined;
   c.seleccion = { ...c.seleccion, [k]: v }; if (!v) delete c.seleccion[k];
   if (ruta().t === 'fotos' && ruta().v === 'c') refrescaFotos(k); await B.cambiar('campanas/' + c.id, [[['seleccion', k], v]]);
+}
+// Número total escrito a mano en Control: lo que pase de las elegidas se guarda como agregado por fuera.
+function extraDe(sel, valor) {
+  const n = Number(valor), el = sel?.fotos?.length || 0; if (valor === '' || !Number.isInteger(n) || n < 0 || n > 999) throw new Error('Escribe un número de fotos entre 0 y 999.');
+  if (n < el) throw new Error(`Hay ${plural(el, 'foto elegida', 'fotos elegidas')} en la app. Para bajar de ${el}, quítalas en Elegir fotos.`);
+  return n - el;
 }
 const alterna = (c, k, id) => { const s = c.seleccion?.[k] || {}, f = fotoPorId(id), ya = (s.fotos || []).some(x => x.id === id), fotos = ya ? s.fotos.filter(x => x.id !== id) : [...(s.fotos || []), { id, n: f.nombre }]; return guardaSel(c, k, { fotos, marca: ['nohay', 'revision'].includes(s.marca) || (!fotos.length && s.marca === 'completa') ? '' : s.marca }); };
 async function usarFuente(c, f) {
@@ -483,7 +497,7 @@ document.addEventListener('submit', e => {
       await B.guardar('campanas/' + id, { cuenta: o.cuenta, ...v, activo: true, porDiap: o.porDiap || 2, carpeta: '', sitios, equivalencias: {}, seleccion: {}, conteo: {}, creado: new Date().toISOString(), por: S.user.email }); Co.cierra(); vista(); toast(`Copia creada con ${ubis(sitios.length)}.`);
     },
     fUbi: () => guardaUbi(camp(f.dataset.c), f.dataset.k, d),
-    fFicha: async () => { const o = camp(f.dataset.c), k = f.dataset.k; await guardaSel(o, k, { fotos: o.seleccion?.[k]?.fotos, marca: d.get('marca'), com: d.get('com').trim() }); Co.cierra(); vista(); toast('Guardado.'); },
+    fFicha: async () => { const o = camp(f.dataset.c), k = f.dataset.k; const s = o.seleccion?.[k], extra = extraDe(s, d.get('num')); await guardaSel(o, k, { fotos: s?.fotos, extra, marca: d.get('marca') === 'nohay' && extra > (s?.extra || 0) ? '' : d.get('marca'), com: d.get('com').trim() }); Co.cierra(); vista(); toast('Guardado.'); },
     fDrive: () => leerDrive(c, d.get('carpeta')), fZip: () => leerZip(c, d.get('zip'), d.get('rep')?.size ? d.get('rep') : null), fEntrega: () => entrega(c, d, b.value),
     fCuenta: async () => { const n = Bs.limpio(d.get('nombre')), id = Bs.norm(n).toLowerCase(); if (!id || S.cuentas.some(x => x.id === id)) throw new Error('Esa cuenta ya existe.'); await B.guardar('cuentas/' + id, { nombre: n, titulo: Bs.limpio(d.get('titulo')) || `TESTIGOS DE CAMPAÑA ${n.toUpperCase()}` }); f.reset(); toast('Cuenta agregada.'); },
     fUsuario: async () => { const m = d.get('mail').trim().toLowerCase(); if (!m.endsWith('@' + DOMINIO)) throw new Error(`El correo debe ser @${DOMINIO}.`); await B.guardar('usuarios/' + m, { nombre: Bs.limpio(d.get('nombre')), rol: d.get('rol'), activo: true }); f.reset(); toast('Acceso listo.'); },
@@ -494,6 +508,7 @@ document.addEventListener('click', e => {
   const vf = e.target.closest('[data-verfotos]'); if (vf) { S.filtro = { edo: '', est: '', q: vf.dataset.verfotos, de: vf.getAttribute('href').split('/')[2] }; if (location.hash === vf.getAttribute('href')) { Co.cierra(); vista(); } return; }
   const ir = e.target.closest('[data-ir]'); if (ir) return irA(ir.dataset.ir, ir.dataset.val);
   const b = e.target.closest('button'), fila = e.target.closest('[data-fila]');
+  if (e.target.closest('.nf')?.querySelector('input')) return;
   if (fila && !b) return Co.fichaSitio(camp(fila.dataset.fila), fila.dataset.k);
   if (!b || b.closest('#visor')) return; const c = camp(b.closest('[data-camp]')?.dataset.camp) || actual(), k = b.closest('.sitio')?.dataset.k, g = b.closest('.pend');
   if (b.dataset.mod) { const m = MODULOS.find(x => x.id === b.dataset.mod); if (m.id === S.modulo) { S.abierto = S.abierto === m.id ? '' : m.id; return lateral(); } location.hash = '#/' + m.ini; return; }
@@ -508,7 +523,7 @@ document.addEventListener('click', e => {
     cierra: Co.cierra, mas: () => { S.max = (S.max || 150) + 300; cuerpo(); }, limpiaF: () => { S.F = F0(); vista(); },
     excel: async () => { Pp.descargar(await hacerXlsx('Control', Co.hojaControl()), `Control ${S.cuentas.find(x => x.id === S.cuenta)?.nombre || ''} ${new Date().toISOString().slice(0, 10)}.xlsx`); },
     chk: () => {
-      const o = camp(fila.dataset.fila), q = fila.dataset.k, s = o.seleccion?.[q] || {}, listo = b.getAttribute('aria-pressed') === 'true', n = s.fotos?.length || 0;
+      const o = camp(fila.dataset.fila), q = fila.dataset.k, s = o.seleccion?.[q] || {}, listo = b.getAttribute('aria-pressed') === 'true', n = Ft.numFotos(s);
       // Quitar la palomita de una ubicación con sus fotos completas la deja en revisión.
       const p = guardaSel(o, q, { fotos: s.fotos, marca: listo ? (n >= o.porSitio ? 'revision' : '') : n >= o.porSitio ? '' : 'completa' }); cuerpo(); return p;
     },
@@ -540,6 +555,13 @@ document.addEventListener('change', e => {
   if (t.id === 'selCuenta') { S.cuenta = t.value; ls.set('cuenta', t.value); S.F = F0(); S.ultima = ''; if (ruta().v === 'c' || ruta().v === 'validador') location.hash = '#/' + (ruta().v === 'c' ? 'campanas' : 'validador'); vista(); return; }
   if (t.id === 'selCamp') { location.hash = `#/c/${t.value}/${ruta().t}`; return; }
   if (t.dataset.f && t.dataset.f !== 'q') { S.F[t.dataset.f] = t.value; S.max = 0; return cuerpo(); }
+  if (t.dataset.nf != null) {
+    const o = camp(t.closest('tr').dataset.fila), q = t.closest('tr').dataset.k, s = o.seleccion?.[q] || {};
+    // Espera a que el cursor pase al siguiente campo antes de volver a pintar, y lo conserva ahí.
+    S.espera = true; const repinta = () => setTimeout(() => { S.espera = false; S.sucia = false; if (ruta().v === 'control') conFoco(cuerpo); });
+    try { const p = guardaSel(o, q, { fotos: s.fotos, extra: extraDe(s, t.value), marca: +t.value && ['nohay', 'revision'].includes(s.marca) ? '' : s.marca }); repinta(); p.catch(falla); } catch (x) { falla(x); repinta(); }
+    return;
+  }
   if (t.id === 'selVal') { location.hash = '#/validador/' + t.value; return; }
   if (t.id === 'fEdo') { S.filtro.edo = t.value; const A = asigna(c); poner($('#sitios'), lista(c, A)); return observa(); }
   if (t.id === 'fPlanVal' && t.files[0]) return void ocupa(t, () => planVal(t.files[0]).finally(() => { t.value = ''; }));
