@@ -390,15 +390,35 @@ async function entrega(c, fd, acc) {
 }
 
 // ---------------------------------------------------------------- validador
+const idVal = r => (r.id === 'plan' && !S.planVal ? '' : r.id) || (S.planVal?.cuenta === S.cuenta ? 'plan' : '') || deCuenta()[0]?.id || '';
 function vValidador(r) {
-  const L = deCuenta(), id = r.id || L[0]?.id || '';
-  return h`<div class="pagehead"><h1>Validador de artes</h1><label class="field"><span>Revisar contra</span><select id="selVal">${r.id.startsWith('s-') && h`<option value="${r.id}" selected>Soporte ${r.id.slice(2)}</option>`}${L.map(c => h`<option value="${c.id}" ${c.id === id ? 'selected' : ''}>${c.nombre}</option>`)}</select></label></div>${!id && h`<div class="empty">Crea una campaña o elige un soporte en <a href="#/base">Base de soportes</a> para tener medidas contra qué revisar.</div>`}`;
+  const L = deCuenta(), id = idVal(r), P = S.planVal, sin = P ? P.sitios.filter(s => !s.medidas?.length) : [];
+  return h`<div class="pagehead"><h1>Validador de artes</h1></div>
+  <div class="panel" id="valPlan" style="margin-bottom:18px"><h3>Paso 1. ¿Qué sitios vas a revisar?</h3><div class="pasos" style="margin:0">
+    <div><label class="field"><span>Campaña ya creada</span><select id="selVal"><option value="" ${!id ? 'selected' : ''} disabled>${L.length ? 'Elegir campaña…' : 'Todavía no hay campañas'}</option>${P && h`<option value="plan" ${id === 'plan' ? 'selected' : ''}>Plan subido: ${P.nombre}</option>`}${id.startsWith('s-') && h`<option value="${id}" selected>Soporte ${id.slice(2)}</option>`}${L.map(c => h`<option value="${c.id}" ${c.id === id ? 'selected' : ''}>${c.nombre}</option>`)}</select></label></div>
+    <div><label class="field"><span>O sube un plan (Excel)</span><input type="file" id="fPlanVal" accept=".xlsx" ${!S.base ? 'disabled' : ''}></label>
+      <p class="note">${S.base ? 'Toma los sitios del plan y sus medidas de la base. No crea una campaña.' : S.cargandoBase ? 'Cargando la base de soportes…' : h`Para usar un plan, primero sube la base en <a href="#/base">Base de soportes</a>.`}</p></div></div>
+    ${id === 'plan' && h`<div class="leido ${sin.length ? 'falta' : ''}" role="status"><b>${P.nombre}</b>: ${ubis(P.sitios.length)}, ${P.sitios.length - sin.length} con medidas.${sin.length > 0 && h`<div><b>Sin medida para revisar:</b> ${sin.slice(0, 8).map(s => `${s.n}. ${s.ppt}`).join(' · ')}${sin.length > 8 ? ` y ${sin.length - 8} más` : ''}.</div>`}
+      <div class="row" style="margin-top:8px">${editor() && h`<button class="btn small" data-a="planACampana">Crear campaña con este plan</button>`}<button class="btn small" data-a="quitaPlanVal">Quitar plan</button></div></div>`}</div>
+  ${!id && h`<div class="empty">Elige una campaña o sube un plan para tener medidas contra qué revisar.</div>`}`;
+}
+async function planVal(file) {
+  const sitios = await leePlan(file); if (!sitios.length) throw new Error('No encontré ubicaciones en ese plan.');
+  S.planVal = { cuenta: S.cuenta, nombre: Bs.limpio(file.name.replace(/\.xlsx$/i, '').replace(/_/g, ' ')), sitios };
+  if (location.hash === '#/validador/plan') vista(); else location.hash = '#/validador/plan';
+  toast(`Plan cargado: ${ubis(sitios.length)}.`);
+}
+async function creaCampana(nombre, sitios, o = {}) {
+  const cu = S.cuentas.find(x => x.id === S.cuenta), id = B.nuevoId(), fe = fechasDe(sitios.find(s => s.per)?.per);
+  await B.guardar('campanas/' + id, { cuenta: cu.id, nombre, titulo: cu.titulo || 'TESTIGOS DE CAMPAÑA', periodo: o.periodo || 'Única', ini: o.ini || (o.fin ? '' : fe.ini), fin: o.fin || (o.ini ? '' : fe.fin), activo: true, porSitio: Math.max(1, +o.porSitio || 2), porDiap: 2, carpeta: '', sitios, equivalencias: {}, seleccion: {}, conteo: {}, creado: new Date().toISOString(), por: S.user.email });
+  location.hash = `#/c/${id}/plan`; toast(`Campaña creada con ${ubis(sitios.length)}.`);
 }
 let marcoVal, dado = '';
 function montaValidador() {
-  const r = ruta(), L = deCuenta(), id = r.id || L[0]?.id; $('#val').hidden = !id; if (!id) return;
+  const id = idVal(ruta()); $('#val').hidden = !id; if (!id) return;
   let plan = null;
-  if (id.startsWith('s-')) { const d = S.base?.porId.get(id.slice(2)); if (d) plan = Pl.planValidador(Bs.nombrePpt(d.nom, d.dir), [{ n: 1, ...Pl.sitio({ px: '' }, { d, por: 'manual' }) }]); }
+  if (id === 'plan') plan = Pl.planValidador(S.planVal.nombre, S.planVal.sitios);
+  else if (id.startsWith('s-')) { const d = S.base?.porId.get(id.slice(2)); if (d) plan = Pl.planValidador(Bs.nombrePpt(d.nom, d.dir), [{ n: 1, ...Pl.sitio({ px: '' }, { d, por: 'manual' }) }]); }
   else { const c = camp(id); if (c) plan = Pl.planValidador(c.nombre, c.sitios); }
   if (!plan) return;
   const firma = id + JSON.stringify(plan), dar = () => { const w = marcoVal.contentWindow; if (typeof w.setPlan !== 'function') return; const t = document.documentElement.dataset.theme; t ? w.document.documentElement.dataset.theme = t : delete w.document.documentElement.dataset.theme; if (firma !== dado) { dado = firma; w.setPlan(plan); } };
@@ -454,9 +474,7 @@ document.addEventListener('submit', e => {
   const A = {
     fLogin: () => B.entrar(),
     fNueva: async () => {
-      const cu = S.cuentas.find(x => x.id === S.cuenta), plan = d.get('plan'), sitios = plan?.size ? await leePlan(plan) : [], id = B.nuevoId(), fe = fechasDe(sitios.find(s => s.per)?.per);
-      await B.guardar('campanas/' + id, { cuenta: cu.id, nombre: Bs.limpio(d.get('nombre')), titulo: cu.titulo || 'TESTIGOS DE CAMPAÑA', periodo: d.get('periodo'), ini: d.get('ini') || (d.get('fin') ? '' : fe.ini), fin: d.get('fin') || (d.get('ini') ? '' : fe.fin), activo: true, porSitio: Math.max(1, +d.get('porSitio') || 2), porDiap: 2, carpeta: '', sitios, equivalencias: {}, seleccion: {}, conteo: {}, creado: new Date().toISOString(), por: S.user.email });
-      location.hash = `#/c/${id}/plan`; toast(`Campaña creada con ${ubis(sitios.length)}.`);
+      const plan = d.get('plan'); await creaCampana(Bs.limpio(d.get('nombre')), plan?.size ? await leePlan(plan) : [], Object.fromEntries(d));
     },
     fCampana: async () => { const v = deForma(d); await B.cambiar('campanas/' + f.dataset.c, Object.entries(v).map(([k, x]) => [[k], x])); Co.cierra(); vista(); toast('Campaña guardada.'); },
     fDuplica: async () => {
@@ -505,6 +523,7 @@ document.addEventListener('click', e => {
     soloAvisos: () => { S.filtro.av = !S.filtro.av; vista(); },
     todas: () => { const F = asigna(c).fotos.get(k), s = c.seleccion?.[k] || {}; return guardaSel(c, k, s.fotos?.length ? { marca: s.marca === 'completa' ? '' : s.marca } : { fotos: F.map(f => ({ id: f.id, n: f.nombre })), marca: s.marca === 'nohay' ? '' : s.marca }); },
     confirma: () => { const v = $('select', g).value; if (!v) return toast('Elige primero la ubicación.', true); return confirma(c, [[g.dataset.g, v]]); },
+    quitaPlanVal: () => { S.planVal = null; if (ruta().id) location.hash = '#/validador'; else vista(); }, planACampana: () => ocupa(b, async () => { const P = S.planVal; if (S.camps.some(x => x.cuenta === S.cuenta && Bs.norm(x.nombre) === Bs.norm(P.nombre))) throw new Error('Ya existe una campaña con ese nombre.'); await creaCampana(P.nombre, P.sitios); S.planVal = null; }),
     ignora: () => confirma(c, [[g.dataset.g, '-']]),
     confClaras: () => confirma(c, asigna(c).pendientes.filter(p => p.clara).map(p => [p.g.key, p.sug[0].s.k])),
     recupera: () => { const L = asigna(c).ignorados; for (const x of L) delete c.equivalencias[x.key]; refrescaFotos(); return B.cambiar('campanas/' + c.id, L.map(x => [['equivalencias', x.key], undefined])); },
@@ -523,6 +542,7 @@ document.addEventListener('change', e => {
   if (t.dataset.f && t.dataset.f !== 'q') { S.F[t.dataset.f] = t.value; S.max = 0; return cuerpo(); }
   if (t.id === 'selVal') { location.hash = '#/validador/' + t.value; return; }
   if (t.id === 'fEdo') { S.filtro.edo = t.value; const A = asigna(c); poner($('#sitios'), lista(c, A)); return observa(); }
+  if (t.id === 'fPlanVal' && t.files[0]) return void ocupa(t, () => planVal(t.files[0]).finally(() => { t.value = ''; }));
   if (t.id === 'fBase' && t.files[0]) return void ocupa(t, () => subirBase(t.files[0]));
   if (t.id === 'planNuevo' && t.files[0]) return void ocupa(t, () => planNuevo(c, t.files[0]).finally(() => { t.value = ''; }));
   if (t.id === 'fPpt' && t.files[0]) return void ocupa(t, async () => { S.ppts[c.id] = { base: await Pb.leerPpt(t.files[0]), manual: {}, modos: {} }; pintaPpt(c); });

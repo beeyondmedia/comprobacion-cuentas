@@ -32,7 +32,7 @@ Al completar una diapositiva se rearma con el diseño estándar; si tenía texto
 
 - **Control:** *Avance* (porcentaje por campaña, media owner, estado y espacio), *Control* (una fila por ubicación, con palomita, comentario y exportación a Excel) y *Campañas* (editar, duplicar, eliminar, archivar y cambiar sus ubicaciones). Eliminar es solo para administradores.
 - **Comprobación:** elegir fotos, PPT y entrega.
-- **Validador de artes.**
+- **Validador de artes:** se elige una campaña o se sube un plan en Excel; no hace falta crear la campaña.
 
 | Estatus | Significa |
 |---|---|

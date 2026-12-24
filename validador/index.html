@@ -203,8 +203,8 @@ details ul{margin:4px 0 0;padding-left:16px;font-size:.8rem;color:var(--muted)}
   <section id="view-revisar" class="grid" style="display:grid;gap:24px">
     <div class="controls">
       <div class="panel">
-        <div class="eyebrow">Paso 1</div>
-        <label class="f"><span>Revisar contra</span>
+        <div class="eyebrow">Paso 2</div>
+        <label class="f"><span>Medida de cada arte</span>
           <select id="globalSel"></select>
         </label>
         <div class="spec" id="globalSpec"></div>
@@ -215,7 +215,7 @@ details ul{margin:4px 0 0;padding-left:16px;font-size:.8rem;color:var(--muted)}
       <div>
         <div class="drop" id="drop">
           
-          <div class="eyebrow">Paso 2</div>
+          <div class="eyebrow">Paso 3</div>
           <strong>Arrastra aquí los artes</strong>
           <small>Archivos sueltos, la carpeta completa o el ZIP que mandó la agencia. JPG, PNG, TIFF, PSD, PDF, AI, EPS, MP4, MOV o WEBM. Los archivos no salen de tu equipo.</small>
           <div class="row" style="justify-content:center"><button class="primary" id="pick" type="button">Elegir archivos</button><button id="pickDir" type="button">Elegir carpeta</button></div>
@@ -228,7 +228,7 @@ details ul{margin:4px 0 0;padding-left:16px;font-size:.8rem;color:var(--muted)}
     <div class="panel" id="customBox">
       <div class="eyebrow">Sin plan</div>
       <h2>Medida a pedido</h2>
-      <p class="hint">Sube el arte en el Paso 2, escribe la medida y el formato que necesitas y presiona <b>Hacer arte</b>. Verás una vista previa para elegir si se recortan las orillas o se rellenan con el color del arte. El nuevo archivo aparece en Resultados para descargarlo.</p>
+      <p class="hint">Sube el arte en el Paso 3, escribe la medida y el formato que necesitas y presiona <b>Hacer arte</b>. Verás una vista previa para elegir si se recortan las orillas o se rellenan con el color del arte. El nuevo archivo aparece en Resultados para descargarlo.</p>
       <div class="row" style="align-items:end;gap:10px 14px">
         <label class="f"><span>Ancho (px)</span><input id="cW" type="number" min="16" max="16000" step="1" inputmode="numeric" placeholder="1080" style="width:110px"></label>
         <label class="f"><span>Alto (px)</span><input id="cH" type="number" min="16" max="16000" step="1" inputmode="numeric" placeholder="1920" style="width:110px"></label>
@@ -1619,7 +1619,7 @@ $("#cGo").onclick = () => {
     q = { id, custom: true, tipo: "digital", proveedor: "Medida a pedido", nombre: `${W}×${H} px · ${fmt}${fmt === "MP4" ? " · " + dur + " s" : ""}`, ancho: W, alto: H, formatos: fmt, duracionSeg: fmt === "MP4" ? dur : "", tolerancia: 1 };
     S.custom.push(q); renderGlobal();
   }
-  if (!genSources(q).length) { msg(S.files.length ? "Los artes que subiste no se pueden usar (se necesita JPG, PNG, WEBP, GIF o video). Sube el arte en el Paso 2." : "Primero sube el arte en el Paso 2 (arrastra el archivo o usa “Elegir archivos”)."); return; }
+  if (!genSources(q).length) { msg(S.files.length ? "Los artes que subiste no se pueden usar (se necesita JPG, PNG, WEBP, GIF o video). Sube el arte en el Paso 3." : "Primero sube el arte en el Paso 2 (arrastra el archivo o usa “Elegir archivos”)."); return; }
   msg("");
   openGen(q).then(() => { GEN.fmt = fmt; $("#genFmt").value = fmt; $("#genEyebrow").textContent = "Medida a pedido"; });
 };
