@@ -191,7 +191,7 @@ async function planNuevo(c, file) {
 const asigna = c => { const f = S.fuentes[c.id]; return f && Ft.asignar(c.sitios, f.grupos, c.equivalencias || {}); };
 function tFotos(c) {
   const f = S.fuentes[c.id], A = asigna(c), a = Ft.avance(c), E = editor();
-  return h`<div class="pasos"><form class="panel" id="fDrive"><h3>Fotos en Google Drive</h3><p>Pega el link de la carpeta de la campaña. Adentro debe tener una carpeta por estado y, en cada una, una por ubicación.</p>
+  return h`<div class="pasos"><form class="panel" id="fDrive"><h3>Fotos en Google Drive</h3><p>Pega el link de la carpeta de la campaña. Puede tener una carpeta por estado y, en cada una, una por ubicación; o las fotos sueltas con el nombre del sitio, por ejemplo <b>Reforma 222_1.jpg</b>.</p>
       <label class="field"><span>Link de la carpeta</span><input type="url" name="carpeta" value="${c.carpeta}" placeholder="https://drive.google.com/drive/folders/…" ${DEMO ? 'disabled' : ''}></label>
       <div class="row">${DEMO ? h`<button type="button" class="btn primary" data-a="fotosDemo">Usar fotos de ejemplo</button>` : h`<button class="btn primary">${f?.tipo === 'drive' ? 'Sincronizar' : 'Conectar y leer fotos'}</button>`}</div></form>
     <form class="panel" id="fZip"><h3>Fotos en un ZIP</h3><p>Sirve el ZIP con carpetas por ubicación (como lo descarga Drive) o el de Media Nitro junto con su reporte.</p>
@@ -203,17 +203,17 @@ function tFotos(c) {
 }
 function resumenFotos(c, f, A) {
   const con = f.grupos.filter(g => g.fotos.length), otros = f.grupos.reduce((x, g) => x + g.otros, 0), sitios = c.sitios.filter(s => A.fotos.get(s.k).length).length, P = A.pendientes.length;
-  return h`<div class="leido ${P ? 'falta' : ''}" role="status"><b>${plural(con.length, 'carpeta')} con fotos (${plural(con.reduce((x, g) => x + g.fotos.length, 0), 'foto')})</b> en "${f.nombre}"${f.leidas != null ? ` · ${plural(f.leidas, 'carpeta revisada', 'carpetas revisadas')} en total` : ''}
-    <div>${plural(sitios, 'ubicación del plan ya tiene', 'ubicaciones del plan ya tienen')} fotos.${P > 0 && h` <b>${plural(P, 'carpeta espera', 'carpetas esperan')} que confirmes a qué ubicación ${P === 1 ? 'pertenece' : 'pertenecen'}</b>, aquí abajo.`}${A.ignorados.length > 0 && ` ${plural(A.ignorados.length, 'marcada', 'marcadas')} como "No es de este plan".`}</div>
+  return h`<div class="leido ${P ? 'falta' : ''}" role="status"><b>${f.leidas === 0 ? '' : plural(con.length, 'carpeta') + ' con fotos · '}${plural(con.reduce((x, g) => x + g.fotos.length, 0), 'foto')}</b> en "${f.nombre}"${f.leidas ? ` · ${plural(f.leidas, 'carpeta revisada', 'carpetas revisadas')} en total` : ''}
+    <div>${plural(sitios, 'ubicación del plan ya tiene', 'ubicaciones del plan ya tienen')} fotos.${A.sueltas > 0 && ` Separé las fotos sueltas por el nombre del archivo: ${plural(A.sueltas, 'sitio')}.`}${P > 0 && h` <b>${plural(P, 'grupo de fotos espera', 'grupos de fotos esperan')} que confirmes a qué ubicación ${P === 1 ? 'pertenece' : 'pertenecen'}</b>, aquí abajo.`}${A.ignorados.length > 0 && ` ${plural(A.ignorados.length, 'marcada', 'marcadas')} como "No es de este plan".`}</div>
     ${otros > 0 && h`<div>${plural(otros, 'archivo')} en formato que no se puede usar (HEIC, video…).</div>`}${f.nota && h`<div>${f.nota}</div>`}</div>`;
 }
 function pendientes(c, A) {
   const P = A.pendientes, claras = P.filter(p => p.clara).length, E = editor();
   if (!P.length && !A.ignorados.length) return '';
   const ops = [...c.sitios].sort((a, b) => a.ppt.localeCompare(b.ppt, 'es'));
-  return h`<div class="panel" style="margin-top:12px"><div class="row" style="align-items:center"><h3 style="margin:0;flex:1">${P.length ? `${plural(P.length, 'carpeta')} por confirmar` : 'Carpetas confirmadas'}</h3>${E && claras > 1 && h`<button class="btn primary" data-a="confClaras">Confirmar las ${claras} sugerencias claras</button>`}${E && A.ignorados.length > 0 && h`<button class="btn" data-a="recupera">Recuperar ${plural(A.ignorados.length, 'ignorada')}</button>`}</div>
+  return h`<div class="panel" style="margin-top:12px"><div class="row" style="align-items:center"><h3 style="margin:0;flex:1">${P.length ? `${plural(P.length, A.sueltas ? 'grupo' : 'carpeta')} por confirmar` : 'Todo confirmado'}</h3>${E && claras > 1 && h`<button class="btn primary" data-a="confClaras">Confirmar las ${claras} sugerencias claras</button>`}${E && A.ignorados.length > 0 && h`<button class="btn" data-a="recupera">Recuperar ${plural(A.ignorados.length, 'ignorada')}</button>`}</div>
     ${P.length > 0 && h`<p style="margin-top:6px">Su nombre no es idéntico al de ninguna ubicación del plan. Revisa la sugerencia; la respuesta queda guardada para la campaña.</p>`}
-    ${P.map(p => h`<div class="pend" data-g="${p.g.key}"><div><b>${p.g.nombre}</b><span class="sub">${[p.g.estado, plural(p.g.fotos.length, 'foto')].filter(Boolean).join(' · ')}${p.g.url && h` · <a href="${p.g.url}" target="_blank" rel="noopener">Abrir</a>`}</span></div>
+    ${P.map(p => h`<div class="pend" data-g="${p.g.key}"><div><b>${p.g.nombre}</b><span class="sub">${[p.g.estado, plural(p.g.fotos.length, 'foto'), p.g.porNombre && 'por nombre de archivo'].filter(Boolean).join(' · ')}${p.g.url && h` · <a href="${p.g.url}" target="_blank" rel="noopener">Abrir</a>`}</span></div>
       <select class="${p.clara ? 'cl' : ''}" aria-label="Ubicación para ${p.g.nombre}" ${!E ? 'disabled' : ''}><option value="">Elegir ubicación…</option>${p.sug.length > 0 && h`<optgroup label="Parecidas">${p.sug.map((x, i) => h`<option value="${x.s.k}" ${p.clara && !i ? 'selected' : ''}>${x.s.n}. ${x.s.ppt}</option>`)}</optgroup>`}<optgroup label="Todas">${ops.map(s => h`<option value="${s.k}">${s.n}. ${s.ppt}</option>`)}</optgroup></select>
       ${E ? h`<div class="row"><button class="btn" data-a="confirma">Confirmar</button><button class="btn" data-a="ignora">No es de este plan</button></div>` : h`<span></span>`}</div>`)}</div>`;
 }

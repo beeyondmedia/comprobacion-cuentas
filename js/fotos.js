@@ -18,7 +18,66 @@ export function parecido(a, b) {
 const vv = n => (String(n).match(/\d+/) || [''])[0].replace(/^0+/, '');
 const alias = s => { const a = new Set([s.nombre, s.ppt, s.planNom, s.dir].map(norm).filter(Boolean)); if (esNumero(s.nombre)) { const n = vv(s.nombre); a.add(n); a.add('VV' + n); a.add('VIAVERDE' + n); } return a; };
 
+// ---------------------------------------------------------------- fotos sueltas: el sitio viene en el nombre del archivo
+// "Reforma 222_01.jpg", "Reforma 222 (2).jpg", "3. Reforma 222 noche.jpg", "CDMX - Reforma 222 - 1.jpg"…
+const CAMARA = /^(?:(?:IMG|DSCN?|DSCF|PXL|MVIMG|DJI|GOPR|P|PHOTO|FOTO|IMAGE|IMAGEN|IMAGES|SCREENSHOT|CAPTURA|SAVE|WHATSAPP|WA|SNAPCHAT|SIGNAL|VID|CAMARA|CAM|COPIA|COPY|DE|OF|AT|LAS|AM|PM|DIA|NOCHE|SIN|TITULO|UNTITLED|HDR|EDIT|EDITED)|\d|[^A-Z0-9])*$/;
+const COLA = [/\s*\(\d{1,3}\)$/, /\s*[-_–]+\s*\d{1,2}$/, /[\s_-]+(?:foto|photo|img|imagen|toma|pic)[\s_.#-]*\d{0,5}$/i, /[\s_-]+(?:IMG|DSCN?|DSCF|PXL|DJI|WA)[\s_-]?\d+(?:[\s_-]\w+)?$/i,
+  /[\s_-]+20\d{2}[-_. ]?\d{2}[-_. ]?\d{2}(?:[\s_-]+\d{4,9})?$/, /[\s_-]+\d{1,2}[-_.]\d{1,2}[-_.](?:20)?\d{2}$/, /[\s_-]+(?:d[ií]a|noche|diurna|nocturna|corta|media|larga|panor[aá]mica|detalle|frente|copia|copy|final|editada)[\s_.-]*\d{0,2}$/i, /\s*[-_–]+$/];
+const sinCola = t => { for (const r of COLA) { const x = t.replace(r, '').trim(); if (x !== t && x) return x; } return ''; };
+const partes = nombre => {
+  let t = limpio(nombre.replace(/\.[a-z0-9]{2,5}$/i, '')).replace(/^(?:copia de|copy of)\s+/i, ''), estado = '';
+  const m = t.match(/^([^-_–]+?)\s*[-_–]+\s*(.+)$/); if (m && esEstado(m[1])) { estado = limpio(m[1]); return { t: m[2], estado, entero: t }; }
+  return { t, estado };
+};
+// Como norm, pero "22-2" y "222" siguen siendo distintos.
+const clave = t => norm(String(t ?? '').replace(/(\d)[^\p{L}\d]+(?=\d)/gu, '$1QZQ'));
+const hechos = new WeakMap();
+/** Separa por sitio las fotos que están sueltas en la carpeta de la campaña, en la de un estado o en una carpeta general.
+ *  Las carpetas que ya son de una ubicación se quedan igual, y las fotos sin nombre de sitio ("IMG_2034") en su grupo. */
+export function porNombre(sitios, grupos, equivalencias = {}) {
+  const firma = sitios.map(s => [s.k, s.ppt, s.nombre, s.planNom, s.dir, s.id, s.edo].join('|')).join('~'), idx = new Map(); let lista = null;
+  const indice = () => { if (lista) return; lista = sitios.map(s => ({ s, a: alias(s) })); for (const { s, a } of lista) for (const x of new Set([...[s.nombre, s.ppt, s.planNom, s.dir].map(clave).filter(Boolean), ...(esNumero(s.nombre) ? a : []), ...(norm(s.id).length >= 4 ? [norm(s.id)] : [])])) (idx.get(x) || idx.set(x, []).get(x)).push(s); };
+  return grupos.flatMap(g => {
+    if (g.key.startsWith('r:') || !g.fotos.length || equivalencias[g.key]) return [g];
+    const ya = hechos.get(g); if (ya?.firma === firma) return ya.r;
+    indice(); const r = separa(g); hechos.set(g, { firma, r }); return r;
+  });
+  function separa(g) {
+    const ruta = g.ruta || [], ultima = ruta.at(-1) || '', suelta = !ruta.length || esEstado(ultima), aca = esEstado(ultima) ? ultima : g.estado;
+    const busca = (t, edo) => { const l = idx.get(clave(t)) || []; return /^\d{1,2}$/.test(t) ? [] : l.filter(s => !edo || !s.edo || zona(edo) === zona(s.edo)); };
+    if (!suelta) for (const x of [...ruta].reverse()) { if (esEstado(x)) break; if (busca(x, aca).length) return [g]; }
+    const P = g.fotos.map(f => { const { t, estado, entero } = partes(f.nombre); return { f, t, edo: estado || aca, entero }; });
+    const bases = new Set(P.map(p => clave(p.t))), camino = p => {
+      const L = []; for (const t0 of [p.t, p.t.replace(/^\d{1,3}\s*[.)_-]\s*/, '')]) for (let t = t0, i = 0; t && i < 6; i++) {
+        if (!L.includes(t)) L.push(t);
+        const m = t.match(/^(.*\S)\s+(\d{1,2})$/);   // "Reforma 2": solo es consecutivo si existe "Reforma 1" o "Reforma"
+        t = sinCola(t) || (m && (idx.has(clave(m[1])) || ['', ' 1', ' 01'].some(x => bases.has(clave(m[1] + x)))) ? m[1].trim() : '');
+      } return L; };
+    const m = new Map(), quedan = []; let exactos = 0, buenos = 0;
+    for (const p of P) {
+      // "México - Diagonal San José": lo que parece estado puede ser parte del nombre del sitio.
+      if (p.entero && camino({ t: p.entero }).some(t => busca(t, aca).length)) { p.t = p.entero; p.edo = aca; }
+      if (CAMARA.test(norm(p.t)) && !busca(p.t, p.edo).length && !camino(p).some(t => busca(t, p.edo).length)) { quedan.push(p.f); continue; }
+      const L = camino(p); let nombre = '', k = '';
+      for (const t of L) { const s = busca(t, p.edo); if (s.length) { nombre = s.length === 1 ? s[0].ppt : t; k = s.length === 1 ? s[0].k : ''; break; } }
+      if (!nombre) { const corto = L.filter(t => !CAMARA.test(norm(t))); nombre = (p.t.match(/^\d{1,3}\s*[.)]\s/) ? corto.at(-1) : corto.filter(t => p.t.startsWith(t)).at(-1)) || p.t; }
+      const c = k ? 's:' + k : norm(p.edo) + '/' + norm(nombre);
+      if (!m.has(c)) { m.set(c, { key: `n:${g.key}|${c}`, nombre, estado: p.edo || '', ruta: [...ruta, nombre], url: g.url, otros: 0, fotos: [], porNombre: true, ...(k ? { sitio: k } : {}) }); if (k) exactos++; }
+      m.get(c).fotos.push(p.f);
+    }
+    if (!suelta && exactos < 2) {
+      // Carpeta con otro nombre: se separa solo si no se parece a ningún sitio y sus archivos sí, a varios.
+      const pr = t => Math.max(0, ...lista.map(({ s }) => Math.max(parecido(t, s.nombre), parecido(t, s.ppt), parecido(t, s.dir) * 0.9)));
+      if (pr(g.nombre) < 0.5) for (const x of m.values()) if (x.sitio || pr(x.nombre) >= 0.6) buenos++;
+      if (buenos < 2) return [g];
+    }
+    if (!m.size) return [g];
+    return [...m.values(), ...(quedan.length || g.otros ? [{ ...g, key: `n:${g.key}|?`, resto: true, nombre: 'Fotos sin nombre de sitio', estado: aca || '', fotos: quedan }] : [])];
+  }
+}
+
 export function asignar(sitios, grupos, equivalencias = {}) {
+  grupos = porNombre(sitios, grupos, equivalencias);
   const ix = sitios.map(s => ({ s, a: alias(s) })), porK = new Map(sitios.map(s => [s.k, s]));
   const fotos = new Map(sitios.map(s => [s.k, []])), carpetas = new Map(sitios.map(s => [s.k, []])), pendientes = [], ignorados = [];
   const poner = (k, g) => { const ya = new Set(fotos.get(k).map(f => f.id)); for (const f of g.fotos) if (!ya.has(f.id)) fotos.get(k).push(f); carpetas.get(k).push(g); };
@@ -26,6 +85,8 @@ export function asignar(sitios, grupos, equivalencias = {}) {
     const eq = equivalencias[g.key];
     if (eq === '-') { ignorados.push(g); continue; }
     if (eq && porK.has(eq)) { poner(eq, g); continue; }
+    if (g.sitio && porK.has(g.sitio)) { poner(g.sitio, g); continue; }
+    if (g.resto && !g.fotos.length) continue;   // solo quedaron videos u otros archivos
     const mismaZona = s => !g.estado || !s.edo || zona(g.estado) === zona(s.edo);
     // Si las fotos están en una subcarpeta ("Noche") también cuenta el nombre de las carpetas que la contienen, hasta el estado.
     const nombres = [g.nombre]; if (!g.key.startsWith('r:')) for (const x of (g.ruta || []).slice(0, -1).reverse()) { if (esEstado(x)) break; nombres.push(x); }
@@ -36,7 +97,7 @@ export function asignar(sitios, grupos, equivalencias = {}) {
       .filter(x => x.p >= 0.2).sort((x, y) => y.p - x.p).slice(0, 5);
     pendientes.push({ g, sug, clara: !!sug[0] && sug[0].p >= 0.6 && sug[0].p - (sug[1]?.p || 0) >= 0.12 });
   }
-  return { fotos, carpetas, pendientes, ignorados };
+  return { fotos, carpetas, pendientes, ignorados, sueltas: grupos.filter(g => g.porNombre).length };
 }
 
 // ---------------------------------------------------------------- estado de cada sitio

@@ -145,3 +145,20 @@ test('acomodo de 1 a 15 fotos: completas, dentro del área y sin encimarse', asy
       L.slice(i + 1).forEach(b => assert.ok(a.x + a.w <= b.x + 1e-6 || b.x + b.w <= a.x + 1e-6 || a.y + a.h <= b.y + 1e-6 || b.y + b.h <= a.y + 1e-6, `encima ${mz} ${n}`)); }); }
   assert.equal(acomodoFotos([3 / 4, 3 / 4], 4).espacios.length, 4); assert.equal(acomodoFotos([], 2).espacios.length, 2);
 });
+
+test('fotos sueltas: se separan por el nombre del archivo', async () => {
+  const { asignar } = await import('../js/fotos.js');
+  const S = [['a', 'Reforma 222', '', 'CDMX', '1001'], ['b', 'Reforma 22', '', 'CDMX', '1002'], ['c', '867', 'Blvd. Luna 57', 'CDMX', '1003'], ['d', 'Plaza Sol', '', 'Jalisco', '1004'], ['e', 'Plaza Sol', '', 'Sonora', '1005'], ['f', 'L3 - ZAPATA - PANEL', '', 'CDMX', '1006'], ['g', 'Blvd. Frontera 2430 (R)', '', 'Baja California', '1832138']]
+    .map(([k, nombre, dir, edo, id]) => ({ k, nombre, ppt: dir || nombre, planNom: nombre, dir, edo, id }));
+  const G = (ruta, fotos, key = 'd:' + ruta.join('/')) => ({ key, nombre: ruta.at(-1) || 'Raíz', ruta, estado: '', otros: 0, fotos: fotos.map(n => ({ id: key + n, nombre: n })) });
+  const ver = (g, eq) => { const a = asignar(S, g, eq); return { n: Object.fromEntries(S.map(s => [s.k, a.fotos.get(s.k).length])), p: a.pendientes.map(x => `${x.g.nombre}:${x.g.fotos.length}`), a }; };
+  let r = ver([G([], ['Reforma 222.jpg', 'REFORMA 222_01.jpg', 'Reforma 222 (2).JPG', 'reforma_222 noche 3.jpg', 'Reforma 22 1.jpg', 'Reforma 22-2.jpeg', 'VV 867_1.jpg', '867 (2).png', 'Copia de 3. L3 - Zapata - Panel_02.jpg', 'Jalisco - Plaza Sol 1.jpg', 'Sonora_Plaza Sol_2.jpg', '1832138_1.jpg', 'Reforma 222_20261214_103000.jpg', 'Plaza Sol 5.jpg', 'IMG_2034.jpg', 'WhatsApp Image 2026-12-14 at 10.30.00 AM.jpeg', '20261214_103000.jpg', 'Frontera 2430 (1).jpg', 'Frontera 2430 (2).jpg', 'Juarez 45.jpg', 'Juarez 62.jpg'])]);
+  assert.deepEqual(r.n, { a: 5, b: 2, c: 2, d: 1, e: 1, f: 1, g: 1 }); assert.deepEqual(r.p.sort(), ['Frontera 2430:2', 'Juarez 45:1', 'Juarez 62:1', 'Plaza Sol:1', 'Fotos sin nombre de sitio:3'].sort());
+  const fr = r.a.pendientes.find(x => x.g.nombre === 'Frontera 2430'); assert.equal(fr.sug[0].s.k, 'g');
+  assert.equal(ver([G([], ['Frontera 2430 (1).jpg'])], { [fr.g.key]: 'g' }).n.g, 1);   // la confirmación se recuerda
+  const sinN = r.a.pendientes.find(x => x.g.nombre === 'Fotos sin nombre de sitio').g.key, r2 = ver([G([], ['Reforma 222_1.jpg', 'IMG_2034.jpg'])], { [sinN]: '-' });
+  assert.deepEqual([r2.n.a, r2.p.length, r2.a.ignorados[0].fotos.length], [1, 0, 1]);   // ignorar las que no tienen nombre no toca a las demás
+  r = ver([G(['Jalisco'], ['Plaza Sol 1.jpg', 'Plaza Sol 2.jpg']), G(['Sonora'], ['Plaza Sol.jpg'])]); assert.deepEqual([r.n.d, r.n.e, r.p.length], [2, 1, 0]);
+  r = ver([G(['CDMX', 'Reforma 222'], ['Reforma 22_1.jpg', 'IMG_1.jpg']), G(['CDMX', 'Zapata'], ['IMG_1.jpg', 'foto 2.jpg']), G(['Entrega 1'], ['Reforma 22_1.jpg', 'Reforma 222_1.jpg'])]);
+  assert.deepEqual([r.n.a, r.n.b, r.p], [3, 1, ['Zapata:2']]);   // la carpeta de un sitio manda sobre el nombre del archivo
+});

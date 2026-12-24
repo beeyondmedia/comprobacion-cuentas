@@ -10,7 +10,7 @@ App web para los testigos fotográficos de cada cuenta (empieza con Uber): cruza
 
 1. **Base de soportes:** sube *Devices Full Data* (Excel). La comparten todas las cuentas; se reemplaza cuando haya una versión nueva. No se guardan precios ni alcances.
 2. **Control › Nueva campaña:** nombre, periodo, fechas y plan. Si dejas las fechas vacías se toman del plan. Cada renglón se enlaza con la base por **ID**; si no trae, por **nombre** idéntico y, si no, por **coordenadas y medida**. Lo que no es claro queda "Sin enlazar" para escribir su ID. Sin plan, se agregan las ubicaciones desde la base.
-3. **Fotos:** pega el link de la carpeta de Drive (`Campaña / Estado / Ubicación / fotos`) o sube un ZIP. El ZIP puede traer esas mismas carpetas, o ser el de Media Nitro con su reporte (columnas *Dirección* y *FotoCódigos*). Las carpetas con nombre distinto al plan se confirman una vez.
+3. **Fotos** (en carpetas por ubicación, o sueltas con el nombre del sitio en el archivo: `Reforma 222_1.jpg`)**:** pega el link de la carpeta de Drive (`Campaña / Estado / Ubicación / fotos`) o sube un ZIP. El ZIP puede traer esas mismas carpetas, o ser el de Media Nitro con su reporte (columnas *Dirección* y *FotoCódigos*). Las carpetas con nombre distinto al plan se confirman una vez.
 4. **Elegir:** clic en la foto; el número es el orden en la PPT. En *Editar campaña* se define cuántas fotos se piden.
 5. **Entrega:** PPT, Google Slides o ZIP de fotos renombradas. La calidad puede ser **Ligera** (fotos reducidas a 1600 px) o **Normal** (resolución original).
 
