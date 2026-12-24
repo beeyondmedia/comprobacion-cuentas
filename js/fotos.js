@@ -30,7 +30,7 @@ const partes = nombre => {
   return { t, estado };
 };
 // Como norm, pero "22-2" y "222" siguen siendo distintos.
-const clave = t => norm(String(t ?? '').replace(/(\d)[^\p{L}\d]+(?=\d)/gu, '$1QZQ'));
+export const clave = t => norm(String(t ?? '').replace(/(\d)[^\p{L}\d]+(?=\d)/gu, '$1QZQ'));
 const hechos = new WeakMap();
 /** Separa por sitio las fotos que están sueltas en la carpeta de la campaña, en la de un estado o en una carpeta general.
  *  Las carpetas que ya son de una ubicación se quedan igual, y las fotos sin nombre de sitio ("IMG_2034") en su grupo. */

@@ -43,6 +43,8 @@ Al completar una diapositiva se rearma con el diseño estándar; si tenía texto
 
 El número de *Fotos* se puede editar: son las elegidas en la app más las que se agregaron por fuera, y cuenta para el estatus.
 
+*Contar fotos de una PPT* lee una presentación hecha a mano, cuenta las fotos de cada ubicación y, al guardar, actualiza el número y el estatus.
+
 La columna *PPT* dice Sí cuando las fotos actuales de la ubicación ya salieron en una PPT; si cambian después, vuelve a No.
 
 ## Instalación (una sola vez)
@@ -75,6 +77,7 @@ Sin compilación. `npm test` corre las pruebas (Node 22). Antes de publicar un c
 | `js/drive.js` · `js/ppt.js` · `js/xlsx.js` · `js/zip.js` | Drive y Slides · presentación · lectores |
 | `js/pptbase.js` | Actualiza una PPT ya hecha |
 | `js/main.js` · `js/control.js` · `js/ui.js` | Pantallas · Avance, Control y Campañas · piezas comunes |
+| `js/pptcuenta.js` | Contar fotos de una PPT hecha a mano |
 | `js/xlsxout.js` | Exportar a Excel |
 | `js/backend-firebase.js` · `js/backend-demo.js` | Datos reales · demostración |
 | `validador/` | Validador de artes; recibe las medidas de la app |

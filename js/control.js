@@ -52,7 +52,7 @@ export function cAvance() {
 
 // ---------------------------------------------------------------- control
 export const nombreDe = m => m ? S.usuarios.find(u => u.id === m)?.nombre || (m === S.user.email ? S.user.nombre : m) : '';
-export const vControl = () => h`<div class="pagehead"><h1>Control de comprobación</h1></div>${filtros(renglones(), true)}<div id="cuerpo">${cControl()}</div>`;
+export const vControl = () => h`<div class="pagehead"><h1>Control de comprobación</h1>${editor() && h`<a class="btn" style="text-decoration:none" href="#/contar">Contar fotos de una PPT</a>`}</div>${filtros(renglones(), true)}<div id="cuerpo">${cControl()}</div>`;
 export function cControl() {
   const T = renglones(), R = filtrar(T), max = S.max || 150, E = editor(), sn = v => h`<span class="yn ${v ? 'y' : 'n'}">${v ? 'Sí' : 'No'}</span>`;
   return h`${resumen(filtrar(T, true), true)}${!R.length ? vacio() : h`<div class="tablebox"><table><thead><tr><th title="Comprobado">✓</th><th>Ubicación</th><th class="hide-sm">ID</th><th>Owner</th><th class="hide-sm">Estado</th><th>Campaña · periodo</th><th>Fotos</th><th class="hide-sm" title="Hay fotos en su carpeta">Con fotos</th><th class="hide-sm" title="Sus fotos actuales ya salieron en una PPT">PPT</th><th>Estatus</th><th class="hide-sm">Verificó</th></tr></thead><tbody>

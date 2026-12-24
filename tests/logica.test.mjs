@@ -168,3 +168,15 @@ test('fotos agregadas a mano cuentan para el estatus', async () => {
   assert.equal(numFotos({ fotos: f, extra: 3 }), 4); assert.equal(numFotos(null), 0);
   assert.deepEqual([{ fotos: f }, { fotos: f, extra: 1 }, { extra: 2 }, { extra: 1 }, { extra: 0 }, { extra: 5, marca: 'regresar' }].map(s => estadoSitio(s, 0, 2)), ['Incompleta', 'Completa', 'Completa', 'Incompleta', 'Sin foto', 'Regresar']);
 });
+
+test('contar fotos de una PPT: ubicación por texto y estatus', async () => {
+  const { relacionar, conConteo } = await import('../js/pptcuenta.js'), { estadoSitio } = await import('../js/fotos.js');
+  const S = [['a', 'Reforma 222', 'CDMX', '1832138'], ['b', 'Reforma 22', 'CDMX', '2'], ['c', 'Plaza Sol Central', 'Jalisco', '3'], ['d', 'Plaza Sol Central', 'Sonora', '4']].map(([k, ppt, edo, id], i) => ({ k, n: i + 1, ppt, nombre: ppt, dir: '', edo, id }));
+  const D = [['Reforma 222'], ['1. reforma 22'], ['Plaza Sol Central', 'Jalisco'], ['Plaza Sol Central'], ['ID 1832138'], ['Entrega Reforma 222 diciembre'], ['Reforma 222', 'Reforma 22'], ['Otra cosa']].map((textos, i) => ({ i: i + 1, textos, sitio: '', fotos: 2 }));
+  const r = relacionar(D, S), n = k => r.de.get(k).map(d => d.i);
+  assert.deepEqual([n('a'), n('b'), n('c'), n('d')], [[1, 5, 6], [2], [3], []]); assert.deepEqual(r.dudas.map(x => [x.d.i, x.elegida, x.varios]), [[4, '', false], [6, 'a', false], [7, '', true], [8, '', false]]);
+  const r2 = relacionar(D, S, { 4: 'd', 6: '' }); assert.deepEqual([r2.de.get('d').length, r2.de.get('a').map(d => d.i)], [1, [1, 5]]);
+  const f = [{ id: 1 }, { id: 2 }], e = (sel, n, t) => { const v = conConteo(sel, n, 3, t, 'x', 'hoy'); return [v.fotos.length + v.extra, estadoSitio(v, 0, 3)]; };
+  assert.deepEqual([e(null, 3), e({ fotos: f, extra: 5 }, 4), e({ fotos: f }, 1), e(null, 1), e(null, 1, true), e({ marca: 'nohay' }, 3), e({ marca: 'regresar' }, 3), e(null, 0, true)],
+    [[3, 'Completa'], [4, 'Completa'], [2, 'Incompleta'], [1, 'Incompleta'], [1, 'Completa'], [3, 'Completa'], [3, 'Regresar'], [0, 'Sin foto']]);
+});

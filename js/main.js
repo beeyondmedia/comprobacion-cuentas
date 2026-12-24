@@ -6,6 +6,7 @@ import * as Ft from './fotos.js';
 import * as Dr from './drive.js';
 import * as Pp from './ppt.js';
 import * as Pb from './pptbase.js';
+import * as Pc from './pptcuenta.js';
 import * as Lo from './local.js';
 import { readXlsx } from './xlsx.js';
 import { openZip } from './zip.js';
@@ -67,7 +68,7 @@ function marco() {
 }
 // Menú de tres botones; cada uno despliega su submenú (igual que la app de comprobación).
 const MODULOS = [
-  { id: 'control', t: 'Control', ini: 'avance', g: [['Operación', [['avance', 'Avance'], ['control', 'Control'], ['campanas', 'Campañas']]], ['Cargas', [['nueva', 'Nueva campaña', editor], ['base', 'Base de soportes']]], ['Catálogo', [['cuentas', 'Cuentas', admin], ['usuarios', 'Usuarios', admin]]]] },
+  { id: 'control', t: 'Control', ini: 'avance', g: [['Operación', [['avance', 'Avance'], ['control', 'Control'], ['campanas', 'Campañas']]], ['Cargas', [['nueva', 'Nueva campaña', editor], ['contar', 'Contar fotos de una PPT', editor], ['base', 'Base de soportes']]], ['Catálogo', [['cuentas', 'Cuentas', admin], ['usuarios', 'Usuarios', admin]]]] },
   { id: 'comprobacion', t: 'Comprobación', ini: 'fotos', g: [['Testigos', [['fotos', 'Elegir fotos'], ['entrega', 'PPT y entrega']]]] },
   { id: 'validador', t: 'Validador de artes', ini: 'validador', g: [['Operación', [['validador', 'Revisar artes']]]] },
 ];
@@ -84,7 +85,8 @@ function lateral() {
 // Un cambio que llega de otra persona no debe borrar lo que se está escribiendo ni mover la pantalla.
 // Pinta sin perder el campo de Control en el que está el cursor.
 function conFoco(pinta) {
-  const x = document.activeElement, r = x?.closest?.('tr[data-fila]'); pinta(); if (!r || x.isConnected) return;
+  const x = document.activeElement, r = x?.closest?.('tr[data-fila],tr[data-cn]'); pinta(); if (!r || x.isConnected) return;
+  if (r.dataset.cn) { const y = x.dataset.cnn != null && document.querySelector(`tr[data-cn="${CSS.escape(r.dataset.cn)}"] [data-cnn]`); if (y) { y.focus({ preventScroll: true }); y.select(); } return; }
   const y = document.querySelector(`tr[data-fila="${CSS.escape(r.dataset.fila)}"][data-k="${CSS.escape(r.dataset.k)}"] ${x.dataset.nf != null ? '[data-nf]' : '.chk'}`); y?.focus({ preventScroll: true }); y?.select?.();
 }
 function vistaSiCambia() {
@@ -98,7 +100,7 @@ document.addEventListener('focusout', () => setTimeout(() => { if (S.sucia) { S.
 
 function vista() {
   const el = $('#vista'); if (!el) return;
-  const r = ruta(), V = { avance: Co.vAvance, control: Co.vControl, campanas: Co.vCampanas, nueva: vNueva, fotos: vElige, entrega: vElige, c: vCampana, validador: vValidador, base: vBase, cuentas: vCuentas, usuarios: vUsuarios }[r.v] || Co.vAvance;
+  const r = ruta(), V = { avance: Co.vAvance, control: Co.vControl, campanas: Co.vCampanas, nueva: vNueva, fotos: vElige, entrega: vElige, c: vCampana, validador: vValidador, contar: vContar, base: vBase, cuentas: vCuentas, usuarios: vUsuarios }[r.v] || Co.vAvance;
   if (r.v === 'c') S.ultima = r.id;
   S.pintada = location.hash; $('#val').hidden = r.v !== 'validador';
   poner(el, V(r)); observa(); if (r.v === 'validador') montaValidador();
@@ -403,6 +405,33 @@ async function entrega(c, fd, acc) {
   } catch (e) { pr.textContent = ''; throw e; } finally { bar.hidden = true; }
 }
 
+// ---------------------------------------------------------------- contar las fotos de una PPT hecha a mano
+const conteoPpt = () => {
+  const P = S.conteo, c = P && camp(P.c); if (!c) return null; const { de, dudas } = Pc.relacionar(P.diaps, c.sitios, P.manual);
+  return { P, c, dudas, L: c.sitios.map(s => { const D = de.get(s.k), n = P.num[s.k] ?? D.reduce((a, d) => a + d.fotos, 0), a = c.seleccion?.[s.k]; return { s, D, n, a, v: Pc.conConteo(a, n, c.porSitio || 2, P.todas, S.user.email, new Date().toISOString()) }; }) };
+};
+function vContar() {
+  const X = conteoPpt(), L = deCuenta(), id = X?.c.id || (L.some(c => c.id === S.ultima) ? S.ultima : L[0]?.id) || '';
+  const cab = h`<div class="pagehead"><h1>Contar fotos de una PPT</h1></div><div class="panel"><p>Sube una presentación hecha a mano. La app cuenta las fotos de cada ubicación y, cuando guardes, actualiza su número de fotos y su estatus en Control y Avance. La PPT no se modifica ni se guarda.</p>
+    <div class="pasos" style="margin:0"><label class="field"><span>Campaña</span><select id="cnCamp" ${X ? 'disabled' : ''}>${L.map(c => h`<option value="${c.id}" ${c.id === id ? 'selected' : ''}>${c.nombre}</option>`)}</select></label>
+    ${X ? h`<div class="field"><span>Presentación</span><div class="row" style="align-items:center"><b>${X.P.nombre}</b><button class="btn small" data-a="cnQuita">Quitar</button></div></div>` : h`<label class="field"><span>Presentación (.pptx)</span><input type="file" id="fConteo" accept=".pptx" ${!id ? 'disabled' : ''}></label>`}</div>${!X && h`<p class="note">Si está en Google Slides, descárgala primero como PowerPoint (.pptx).</p>`}</div>`;
+  if (!X) return cab;
+  const { P, c, dudas } = X, con = X.L.filter(x => x.D.length || P.num[x.s.k] != null), sin = X.L.filter(x => !con.includes(x)), st = x => Ft.estadoSitio(x.v, c.conteo?.[x.s.k] || 0, c.porSitio || 2), ops = [...c.sitios].sort((a, b) => a.ppt.localeCompare(b.ppt, 'es')), falta = dudas.filter(d => !d.elegida).length, lis = con.filter(x => Ft.ESTATUS[st(x)] === 'Comprobado').length;
+  return h`${cab}<div class="leido ${falta ? 'falta' : ''}" role="status"><b>${plural(con.reduce((a, x) => a + x.n, 0), 'foto')} en ${ubis(con.length)}</b>, de ${plural(P.diaps.length, 'diapositiva')}. ${lis} ${lis === 1 ? 'quedará comprobada' : 'quedarán comprobadas'}.${falta > 0 && h` <b>${plural(falta, 'diapositiva')} con fotos sin ubicación</b>: no se ${falta === 1 ? 'cuenta' : 'cuentan'} hasta que la elijas.`}</div>
+  ${dudas.length > 0 && h`<div class="panel" style="margin-top:12px"><h3>Revisa a qué ubicación pertenecen</h3><p>El nombre en la diapositiva no es idéntico al del plan. Las que ya traen sugerencia sí se están contando.</p>${dudas.map(({ d, sug, varios, elegida, previa }) => h`<div class="pend"><div><b>Diapositiva ${d.i}</b><span class="sub">${d.textos.slice(0, 2).join(' · ').slice(0, 140) || 'Sin texto'} · ${plural(d.fotos, 'foto')}</span>${varios && h`<span class="aviso">Menciona varias ubicaciones. Elige una y corrige los números abajo.</span>`}${previa && h`<span class="aviso">La anterior es de ${previa.ppt}.</span>`}</div>
+    <select data-cnd="${d.i}" class="${elegida ? 'cl' : ''}" aria-label="Ubicación de la diapositiva ${d.i}"><option value="">No contar</option>${(sug.length > 0 || previa) && h`<optgroup label="Se parece a">${(sug.length ? sug : [previa]).map(s => h`<option value="${s.k}" ${s.k === elegida ? 'selected' : ''}>${s.n}. ${s.ppt}</option>`)}</optgroup>`}<optgroup label="Todas">${ops.map(s => h`<option value="${s.k}" ${s.k === elegida && !(sug.length ? sug : [previa]).includes(s) ? 'selected' : ''}>${s.n}. ${s.ppt}</option>`)}</optgroup></select><span></span></div>`)}</div>`}
+  <div class="row" style="margin:14px 0;align-items:center"><label style="flex:1"><input type="checkbox" id="cnTodas" ${P.todas ? 'checked' : ''}> Dar por comprobadas todas las que tengan al menos una foto, aunque no lleguen a ${c.porSitio || 2}</label><button class="btn primary" data-a="cnGuarda" ${con.length ? '' : 'disabled'}>Guardar en Control</button></div>
+  ${con.length > 0 && h`<div class="tablebox"><table><thead><tr><th>Nº</th><th>Ubicación</th><th class="hide-sm">Diapositivas</th><th class="hide-sm">Ahora</th><th>Fotos en la PPT</th><th>Queda</th></tr></thead><tbody>${con.map(x => h`<tr data-cn="${x.s.k}"><td class="num">${x.s.n}</td><td class="ub">${x.s.ppt}<small>${Bs.estadoTexto(x.s.edo)}</small></td><td class="hide-sm">${x.D.map(d => d.i).join(', ') || '—'}</td><td class="num hide-sm">${Ft.numFotos(x.a)}</td>
+    <td class="num nf"><input type="number" data-cnn min="0" max="999" step="1" value="${x.n}" aria-label="Fotos en la PPT de ${x.s.ppt}">${Ft.numFotos(x.v) > x.n && h`<span class="sub">Quedan ${Ft.numFotos(x.v)}: las elegidas en la app</span>`}</td><td>${Co.pill(st(x))}</td></tr>`)}</tbody></table></div>`}
+  ${sin.length > 0 && h`<p class="note" style="margin-top:12px"><b>${ubis(sin.length)} del plan no ${sin.length === 1 ? 'aparece' : 'aparecen'} en la PPT</b> y no ${sin.length === 1 ? 'cambia' : 'cambian'}: ${sin.slice(0, 12).map(x => `${x.s.n}. ${x.s.ppt}`).join(' · ')}${sin.length > 12 ? ` y ${sin.length - 12} más` : ''}.</p>`}`;
+}
+async function guardaConteo() {
+  const X = conteoPpt(), L = X.L.filter(x => x.D.length || X.P.num[x.s.k] != null), en = new Date().toISOString(), K = [];
+  for (const x of L) { if (!x.n && !Ft.numFotos(x.a)) continue; K.push([['seleccion', x.s.k], x.v]); if (x.n) K.push([['enPpt', x.s.k], en]); }
+  if (!K.length) throw new Error('No hay fotos que guardar.');
+  await B.cambiar('campanas/' + X.c.id, K); S.conteo = null; S.F = { ...F0(), camp: X.c.id }; location.hash = '#/control'; toast(`Listo: actualicé ${ubis(L.length)}.`);
+}
+
 // ---------------------------------------------------------------- validador
 const idVal = r => (r.id === 'plan' && !S.planVal ? '' : r.id) || (S.planVal?.cuenta === S.cuenta ? 'plan' : '') || deCuenta()[0]?.id || '';
 function vValidador(r) {
@@ -538,6 +567,7 @@ document.addEventListener('click', e => {
     soloAvisos: () => { S.filtro.av = !S.filtro.av; vista(); },
     todas: () => { const F = asigna(c).fotos.get(k), s = c.seleccion?.[k] || {}; return guardaSel(c, k, s.fotos?.length ? { marca: s.marca === 'completa' ? '' : s.marca } : { fotos: F.map(f => ({ id: f.id, n: f.nombre })), marca: s.marca === 'nohay' ? '' : s.marca }); },
     confirma: () => { const v = $('select', g).value; if (!v) return toast('Elige primero la ubicación.', true); return confirma(c, [[g.dataset.g, v]]); },
+    cnQuita: () => { S.conteo = null; vista(); }, cnGuarda: () => ocupa(b, guardaConteo),
     quitaPlanVal: () => { S.planVal = null; if (ruta().id) location.hash = '#/validador'; else vista(); }, planACampana: () => ocupa(b, async () => { const P = S.planVal; if (S.camps.some(x => x.cuenta === S.cuenta && Bs.norm(x.nombre) === Bs.norm(P.nombre))) throw new Error('Ya existe una campaña con ese nombre.'); await creaCampana(P.nombre, P.sitios); S.planVal = null; }),
     ignora: () => confirma(c, [[g.dataset.g, '-']]),
     confClaras: () => confirma(c, asigna(c).pendientes.filter(p => p.clara).map(p => [p.g.key, p.sug[0].s.k])),
@@ -564,6 +594,10 @@ document.addEventListener('change', e => {
   }
   if (t.id === 'selVal') { location.hash = '#/validador/' + t.value; return; }
   if (t.id === 'fEdo') { S.filtro.edo = t.value; const A = asigna(c); poner($('#sitios'), lista(c, A)); return observa(); }
+  if (t.id === 'fConteo' && t.files[0]) return void ocupa(t, async () => { const id = $('#cnCamp').value, r = await Pc.leerConteo(t.files[0]); if (!r.diaps.some(d => d.fotos)) throw new Error('No encontré fotos en esa presentación.'); S.conteo = { c: id, ...r, manual: {}, num: {}, todas: false }; vista(); });
+  if (t.dataset.cnd) { S.conteo.manual[t.dataset.cnd] = t.value; return vista(); }
+  if (t.id === 'cnTodas') { S.conteo.todas = t.checked; return vista(); }
+  if (t.dataset.cnn != null) { const n = Number(t.value); if (t.value === '' || !Number.isInteger(n) || n < 0 || n > 999) falla(new Error('Escribe un número de fotos entre 0 y 999.')); else S.conteo.num[t.closest('tr').dataset.cn] = n; S.espera = true; setTimeout(() => { S.espera = false; S.sucia = false; conFoco(vista); }); return; }
   if (t.id === 'fPlanVal' && t.files[0]) return void ocupa(t, () => planVal(t.files[0]).finally(() => { t.value = ''; }));
   if (t.id === 'fBase' && t.files[0]) return void ocupa(t, () => subirBase(t.files[0]));
   if (t.id === 'planNuevo' && t.files[0]) return void ocupa(t, () => planNuevo(c, t.files[0]).finally(() => { t.value = ''; }));

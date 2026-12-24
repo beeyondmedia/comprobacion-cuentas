@@ -5,19 +5,19 @@ import { norm, limpio } from './base.js';
 import { parecido } from './fotos.js';
 import { crearPpt, PPTX_TYPE, MAX_POR_DIAP, sinSobrantes } from './ppt.js';
 
-const attr = (s, n) => (s.match(new RegExp(`\\s${n}="([^"]*)"`)) || [])[1];
-const unxml = s => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16))).replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/&amp;/g, '&');
-const rels = xml => [...xml.matchAll(/<Relationship\b[^>]*>/g)].map(([raw]) => ({ raw, id: attr(raw, 'Id'), type: attr(raw, 'Type') || '', target: attr(raw, 'Target') || '', ext: attr(raw, 'TargetMode') === 'External' }));
+export const attr = (s, n) => (s.match(new RegExp(`\\s${n}="([^"]*)"`)) || [])[1];
+export const unxml = s => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16))).replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/&amp;/g, '&');
+export const rels = xml => [...xml.matchAll(/<Relationship\b[^>]*>/g)].map(([raw]) => ({ raw, id: attr(raw, 'Id'), type: attr(raw, 'Type') || '', target: attr(raw, 'Target') || '', ext: attr(raw, 'TargetMode') === 'External' }));
 const relsDoc = l => '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + l.join('') + '</Relationships>';
-const relsDe = p => p.replace(/([^/]+)$/, '_rels/$1.rels');
+export const relsDe = p => p.replace(/([^/]+)$/, '_rels/$1.rels');
 const REL_SLIDE = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide', CT_SLIDE = 'application/vnd.openxmlformats-officedocument.presentationml.slide+xml';
 const W0 = 9144000, H0 = 5143500;
-function ruta(base, t) {
+export function ruta(base, t) {
   if (t.startsWith('/')) return t.slice(1);
   const p = base.split('/'); p.pop(); for (const x of t.split('/')) { if (x === '..') p.pop(); else if (x !== '.') p.push(x); } return p.join('/');
 }
-const caja = b => { const o = b.match(/<a:off\b[^>]*>/), e = b.match(/<a:ext\b[^>]*\scx=[^>]*>/); return o && e ? { x: +attr(o[0], 'x'), y: +attr(o[0], 'y'), w: +attr(e[0], 'cx'), h: +attr(e[0], 'cy') } : null; };
-const parrafos = b => [...b.matchAll(/<a:p>([\s\S]*?)<\/a:p>/g)].map(p => limpio([...p[1].matchAll(/<a:t>([^<]*)<\/a:t>|<a:br\b/g)].map(x => x[1] == null ? ' ' : unxml(x[1])).join(''))).filter(Boolean);
+export const caja = b => { const o = b.match(/<a:off\b[^>]*>/), e = b.match(/<a:ext\b[^>]*\scx=[^>]*>/); return o && e ? { x: +attr(o[0], 'x'), y: +attr(o[0], 'y'), w: +attr(e[0], 'cx'), h: +attr(e[0], 'cy') } : null; };
+export const parrafos = b => [...b.matchAll(/<a:p>([\s\S]*?)<\/a:p>/g)].map(p => limpio([...p[1].matchAll(/<a:t>([^<]*)<\/a:t>|<a:br\b/g)].map(x => x[1] == null ? ' ' : unxml(x[1])).join(''))).filter(Boolean);
 
 /** → { nombre, zip, porNombre, pres, relsPres, W, H, diaps: [{ i, path, sldId, rels, clave, textos, pend, fotos: [{ media, nombre, recorte }], otras }] } */
 export async function leerPpt(file) {
